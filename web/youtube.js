@@ -18,7 +18,7 @@
   }
   function open() {
     if (panel) return shut();
-    const v = player(); if (!v || !isFinite(v.duration)) return;
+    const v = player(); if (!v || !isFinite(v.duration)) { button.textContent = 'Start the video first'; setTimeout(() => { if (button) button.textContent = 'Read tab'; }, 3000); return; }
     panel = el('div', 'position:fixed;top:64px;right:12px;bottom:12px;width:min(720px,48vw);z-index:9999;background:Canvas;border:1px solid #8888;border-radius:8px;overflow:hidden;box-shadow:0 4px 24px #0006');
     const f = el('iframe', 'width:100%;height:100%;border:0', { src: home + '/index.html?panel', title: 'YouTube Tab Reader' });
     const x = el('button', 'position:absolute;top:8px;right:20px;font:14px sans-serif;padding:4px 10px;cursor:pointer', { textContent: 'Close', onclick: shut });
