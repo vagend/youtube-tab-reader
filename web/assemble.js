@@ -50,7 +50,8 @@ export class Assembler {
         const notes = this.vote(b), dur = b.beams ? 4 << b.beams : b.long ? 4 : 2;
         return { notes, dur, dot: b.dot, tuplet: b.tuplet, x: b.x };
       });
-      if (!beats.length) continue;
+      const inside = i > 0 && i + 2 < cuts.length;
+      if (!beats.length) { if (inside && cuts[i + 1] - cuts[i] > 40) out.push({ beats: [], length: 0, full: true }); continue; }   // keep it, so later bars keep their numbers
       const length = beats.reduce((a, b) => a + 4 / b.dur * (b.dot ? 1.5 : 1) * (b.tuplet ? [0, 0, 0, 2 / 3, 0, 4 / 5, 4 / 6, 4 / 7][b.tuplet] : 1), 0);
       out.push({ beats, length, full: i > 0 && i + 2 < cuts.length });
     }
@@ -66,5 +67,5 @@ export function toTex(bars, { title = 'Tab from video', tempo = 120, beatsPerBar
     const fx = [b.dot && 'd', b.tuplet && `tu ${b.tuplet}`].filter(Boolean).join(' ');
     return `${n.length ? `(${n.join(' ')})` : 'r'}.${b.dur}${fx ? ` {${fx}}` : ''}`;
   };
-  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n\\ts ${beatsPerBar} 4\n` + bars.map(b => b.beats.map(beat).join(' ')).join(' |\n');
+  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n\\ts ${beatsPerBar} 4\n` + bars.map(b => b.beats.map(beat).join(' ') || 'r.1').join(' |\n');
 }

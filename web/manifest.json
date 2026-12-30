@@ -1,0 +1,27 @@
+{
+ "manifest_version": 3,
+ "name": "YouTube Tab Reader",
+ "version": "0.1.0",
+ "description": "Reads the guitar tab shown in a YouTube video and saves it as a Guitar Pro file.",
+ "content_scripts": [
+  {
+   "matches": [
+    "https://www.youtube.com/*"
+   ],
+   "js": [
+    "youtube.js"
+   ],
+   "run_at": "document_idle"
+  }
+ ],
+ "web_accessible_resources": [
+  {
+   "resources": [
+    "index.html"
+   ],
+   "matches": [
+    "https://www.youtube.com/*"
+   ]
+  }
+ ]
+}

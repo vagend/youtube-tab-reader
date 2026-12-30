@@ -112,6 +112,18 @@ export function readTab(g, w, h, { y0, gap }, nr) {
     return best;
   };
 
+  // Quick look before the slow one: a stem running straight through, or bare string, is not a number.
+  const blank = (x, cy) => {
+    let through = true, c = 0, rows = 0; x = Math.round(x);
+    for (let y = cy - 9; y <= cy + 9 && through; y++) through = Math.max(z[y * W + x] || 0, z[y * W + x - 1] || 0, z[y * W + x + 1] || 0) > hi * .4;
+    if (through) return true;
+    for (let y = cy - 7; y <= cy + 6; y++) if (Math.abs(y - cy) > 2) {
+      let n = 0; for (let q = Math.max(0, x - 11); q < Math.min(W, x + 10); q++) if (z[y * W + q] > hi * .25) n++;
+      c += n; rows += n > 0;
+    }
+    return c < 12 || rows < 6;      // the edge of a circled note one string away covers only a few rows
+  };
+
   // stems (they always reach the area under string 6)
   const beats = [];
   for (let x = 0; x < W; x++) if (col(x, S6 + 30, S6 + 47) > .8) { let e = x; while (e < W && col(e, S6 + 30, S6 + 47) > .8) e++;
@@ -120,7 +132,7 @@ export function readTab(g, w, h, { y0, gap }, nr) {
     const x = Math.round(t.x); t.long = col(x, S6 + 19, S6 + 27, .4) > .7;
     // the number sits just above the top of the stem; other strings are only chord notes
     t.notes = [];
-    for (let i = 0; i < 6; i++) { let c = look(t.x - 1.5, TOP + i * G - 1, [0]); if (c.any < .0005) continue; c = look(t.x - 1.5, TOP + i * G - 1, [-3, -1.5, 0, 1.5, 3]); if (c.sure > .5) t.notes.push({ string: i + 1, fret: c.k === X ? 'X' : c.k, x: c.x / s, sure: c.sure }); }
+    for (let i = 0; i < 6; i++) { if (blank(t.x, TOP + i * G)) continue; let c = look(t.x - 1.5, TOP + i * G - 1, [0]); if (c.any < .0005) continue; c = look(t.x - 1.5, TOP + i * G - 1, [-3, -1.5, 0, 1.5, 3]); if (c.sure > .5) t.notes.push({ string: i + 1, fret: c.k === X ? 'X' : c.k, x: c.x / s, sure: c.sure }); }
   }
   // beams join neighboring stems; a lone stem can have flags or a dot
   const bot = S6 + 47;

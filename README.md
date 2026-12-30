@@ -1,6 +1,6 @@
 # YouTube Tab Reader
 
-Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. It runs in your browser on Mac or Windows. The video stays on your computer.
+Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. It can also save a PDF. It's an extension for Chrome and Edge, on Mac or Windows. Nothing is uploaded.
 
 **Early version.** Expect to fix some notes in Guitar Pro afterward.
 
@@ -15,10 +15,23 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Tempo, time signature, tuning and repeats (you type in the tempo and beats per bar)
 - Tabs that show only numbers, with no stems
 - Light-on-dark tabs, and basses or 7-string guitars
-- Downloading videos: it opens a video file you already have
 
-## Try it from the code
-In this folder, run `python3 -m http.server -d web 8000`, then open http://localhost:8000.
+## Install it in Chrome or Edge
+1. On this page, click **Code**, then **Download ZIP**, and unzip it. Keep the folder somewhere permanent; the browser reads the extension from there.
+2. Open `chrome://extensions` (or `edge://extensions`).
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and choose the **web** folder inside the unzipped folder.
+
+To update, download it again, replace the folder, and click the reload arrow on the extension's card.
+
+## Use it
+1. Open a YouTube video, let any ads finish, and set the quality to **1080p**.
+2. Click **Read tab** at the bottom right.
+3. Set the tempo, and set Start and End around the part where the tab shows. Click **Read the tab**. It skips through the video by itself, about as long as the video takes to play.
+4. Click **Save Guitar Pro file** or **Save as PDF**.
+
+## Without the extension
+It can also open a video file or screenshot you already have. In this folder, run `python3 -m http.server -d web 8000`, then open http://localhost:8000.
 
 ## Credits
 [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0) draws the tab and writes the .gp file.

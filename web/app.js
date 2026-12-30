@@ -5,7 +5,7 @@ w.onerror = () => say('The reader could not start in this browser.');
 const ask = (job, data = {}, move = []) => new Promise((a, b) => { wait.set(++ids, [a, b]); w.postMessage({ id: ids, job, ...data }, move); });
 const say = t => $('msg').textContent = t;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-let url, video;
+let url, video, tube; // tube: the YouTube page this panel sits on, when run as an extension
 
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); video = !f.type.startsWith('image/');
@@ -16,6 +16,7 @@ $('file').onchange = async () => {
   $('to').value = video ? Math.floor(v.duration * 10) / 10 : 0; for (const k of ['from', 'to']) $(k).parentElement.hidden = !video; $('opts').hidden = false;
 };
 async function grab(t) {
+  if (tube) { const f = await tube.ask({ at: t }); cv.width = f.w; cv.height = f.h; return f.rgba; }
   const el = video ? v : pic;
   if (video && Math.abs(v.currentTime - t) > .001) await new Promise((a, b) => { v.onseeked = a; v.onerror = b; v.currentTime = t; });
   const W = video ? v.videoWidth : pic.naturalWidth, H = video ? v.videoHeight : pic.naturalHeight, s = Math.min(1, 1920 / W);
@@ -26,8 +27,8 @@ $('stop').onclick = () => stop = true;
 $('go').onclick = async () => {
   stop = false; $('go').disabled = true; $('stop').hidden = $('bar').hidden = false; $('done').hidden = $('sheet').hidden = true; $('check').textContent = '';
   try {
-    const a = video ? Math.max(0, +$('from').value || 0) : 0, b = video ? Math.max(a, Math.min(+$('to').value || v.duration, v.duration - .05)) : 0;
-    say('Finding the strings…'); if (video) v.pause(); const frames = [];
+    const a = video ? Math.max(0, +$('from').value || 0) : 0, b = video ? Math.max(a, Math.min(+$('to').value || Infinity, (tube ? tube.length : v.duration) - .05)) : 0;
+    say('Finding the strings…'); if (video && !tube) v.pause(); const frames = [];
     for (let i = 0; i < (video ? 12 : 1); i++) frames.push(await grab(a + (b - a) * (i + .5) / 12));
     if (!await ask('geometry', { frames, w: cv.width, h: cv.height }, frames)) return say('No six-string tab found. Try setting Start and End around the part where the tab shows.');
     const times = []; for (let t = a; t <= b; t += 1) times.push(t); if (video && b - times.at(-1) > .3) times.push(b); let read = 0;
@@ -39,7 +40,7 @@ $('go').onclick = async () => {
     if (!r.tex) return say('The strings were found, but no notes with stems. Tabs that show only numbers aren’t supported yet.');
     show(r);
   } catch (e) { say('Something went wrong: ' + e.message); }
-  finally { $('go').disabled = false; $('stop').hidden = $('bar').hidden = true; }
+  finally { tube?.ask({ done: true }).catch(() => {}); $('go').disabled = false; $('stop').hidden = $('bar').hidden = true; }
 };
 function show(r) {
   const set = new alphaTab.Settings(), imp = new alphaTab.importer.AlphaTexImporter(); imp.initFromString(r.tex, set); score = imp.readScore();
@@ -50,7 +51,30 @@ function show(r) {
   say(`Read ${r.bars.reduce((a, b) => a + b.n, 0)} notes and chords in ${r.bars.length} bars.`);
   $('check').textContent = (bad.length ? `Check these bars, where the count is off or a number was hard to read: ${bad.join(', ')}. ` : '') + (r.jumps ? `The tab jumped ${r.jumps} time${r.jumps > 1 ? 's' : ''} with nothing in common before and after, so notes may be missing there.` : '');
 }
+// The PDF comes from the browser's print window. Lay the tab out at paper width first, one line per block so pages break between lines.
+$('pdf').onclick = async () => {
+  $('pdf').disabled = true; $('paper').textContent = '';
+  try {
+    const a = new alphaTab.AlphaTabApi($('paper'), { core: { fontDirectory: new URL('vendor/alphatab/font/', location).href, useWorkers: false, enableLazyLoading: false }, player: { enablePlayer: false }, display: { scale: .9, staveProfile: alphaTab.StaveProfile.Tab }, notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars } });
+    await new Promise((ok, no) => { a.postRenderFinished.on(ok); a.error.on(no); a.renderScore(score, [0]); });
+    await document.fonts.ready; document.title = $('title').value || 'Tab'; print();
+  } catch (e) { say('Could not make the PDF: ' + (e.message || e)); }
+  finally { document.title = 'YouTube Tab Reader'; $('pdf').disabled = false; }
+};
 $('save').onclick = () => {
   const b = new alphaTab.exporter.Gp7Exporter().export(score, new alphaTab.Settings()), a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([b], { type: 'application/octet-stream' })); a.download = ($('title').value.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'tab') + '.gp'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
 };
+
+// As an extension this page is a panel on youtube.com; youtube.js hands it the video's frames.
+if (new URLSearchParams(location.search).has('panel')) {
+  document.body.classList.add('panel'); say('Connecting to the video…');
+  addEventListener('message', e => {
+    if (tube || e.source !== parent || e.origin !== 'https://www.youtube.com' || e.data !== 'tab-reader' || !e.ports[0]) return;
+    const port = e.ports[0], open = new Map(); let n = 0;
+    tube = { ask: q => new Promise((a, b) => { open.set(++n, [a, b]); port.postMessage({ ...q, id: n }); }) };
+    port.onmessage = m => { const p = open.get(m.data.id); open.delete(m.data.id); m.data.error ? p?.[1](Error(m.data.error)) : p?.[0](m.data); };
+    tube.ask({ info: true }).then(i => { video = true; tube.length = i.length; $('title').value = i.title; $('from').value = 0; $('to').value = Math.floor(i.length); $('opts').hidden = false;
+      say('Set Start and End around the part where the tab shows, then click Read the tab.'); }).catch(x => say(x.message));
+  });
+}

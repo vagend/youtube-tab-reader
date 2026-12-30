@@ -10,10 +10,12 @@ input[type=number]{width:90px}button{font:inherit;padding:8px 16px;border:1px so
 button.main{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
 video,#pic{max-width:100%;max-height:300px;display:block}[hidden]{display:none!important}
 progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-top:16px;min-height:40px}
-</style>
+.panel{padding:16px}.panel h1,.panel #pick{display:none}#paper{position:absolute;left:-9999px;top:0;width:720px;background:#fff;color:#000}
+@media print{body{padding:0;margin:0;max-width:none;background:#fff}body>*{display:none!important}body>#paper{display:block!important;position:static;margin:0 auto}
+#paper .at-surface{height:auto!important}#paper .at-surface>div{position:static!important;break-inside:avoid}@page{margin:12mm}}</style>
 <h1>YouTube Tab Reader</h1>
-<p>Reads the guitar tab shown in a video and saves it for Guitar Pro. The video stays on your computer.</p>
-<label>Video file (or a screenshot)<input type="file" id="file" accept="video/*,image/*"></label>
+<p>Reads the guitar tab shown in a video and saves it for Guitar Pro. Everything happens on your computer.</p>
+<label id="pick">Video file (or a screenshot)<input type="file" id="file" accept="video/*,image/*"></label>
 <div class="row" id="opts" hidden>
 <label>Title<input id="title"></label><label>Tempo<input id="tempo" type="number" min="20" max="400" value="120"></label>
 <label>Beats per bar<input id="beats" type="number" min="1" max="16" value="4"></label>
@@ -21,6 +23,6 @@ progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-t
 <button class="main" id="go">Read the tab</button><button id="stop" hidden>Stop here</button></div>
 <video id="v" controls muted playsinline hidden></video><img id="pic" alt="" hidden>
 <div role="status" id="msg"></div><progress id="bar" max="1" value="0" hidden></progress>
-<div class="row" id="done" hidden><button class="main" id="save">Save Guitar Pro file</button></div>
-<div id="check"></div><div id="sheet" hidden></div>
+<div class="row" id="done" hidden><button class="main" id="save">Save Guitar Pro file</button><button id="pdf">Save as PDF</button></div>
+<div id="check"></div><div id="sheet" hidden></div><div id="paper"></div>
 <script src="vendor/alphatab/alphaTab.min.js"></script><script type="module" src="app.js"></script></html>
