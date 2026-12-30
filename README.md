@@ -17,18 +17,22 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Light-on-dark tabs, and basses or 7-string guitars
 
 ## Install it in Chrome or Edge
-1. On this page, click **Code**, then **Download ZIP**, and unzip it. Keep the folder somewhere permanent; the browser reads the extension from there.
+1. Get the code, either way:
+   - **Clone it** (easiest to keep up to date): `git clone https://github.com/vagend/youtube-tab-reader.git`
+   - **Or download it:** click **Code**, then **Download ZIP**, and unzip it.
+
+   Keep the folder somewhere permanent; the browser reads the extension from there.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
-4. Click **Load unpacked** and choose the **web** folder inside the unzipped folder.
+4. Click **Load unpacked** and choose the **web** folder inside that folder.
 
-To update, download it again, replace the folder, and click the reload arrow on the extension's card.
+To update, run `git pull` in the folder (or replace it with a new ZIP), click the reload arrow on the extension's card, then refresh the YouTube page.
 
 ## Use it
 1. Open a YouTube video, let any ads finish, and set the quality to **1080p**.
-2. Click **Read tab** at the bottom right.
-3. Set the tempo, and set Start and End around the part where the tab shows. Click **Read the tab**. It skips through the video by itself, about as long as the video takes to play.
-4. Click **Save Guitar Pro file** or **Save as PDF**.
+2. Click **Read tab** at the bottom right, or the extension's icon in the toolbar.
+3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Set the tempo, then click **Read the tab**. It skips through the video by itself, about as long as the video takes to play.
+4. Under **Save the tab**, click **Guitar Pro file (.gp)**, which goes to your Downloads folder, or **PDF**.
 
 ## Without the extension
 It can also open a video file or screenshot you already have. In this folder, run `python3 -m http.server -d web 8000`, then open http://localhost:8000.

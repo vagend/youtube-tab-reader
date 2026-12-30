@@ -5,15 +5,20 @@ w.onerror = () => say('The reader could not start in this browser.');
 const ask = (job, data = {}, move = []) => new Promise((a, b) => { wait.set(++ids, [a, b]); w.postMessage({ id: ids, job, ...data }, move); });
 const say = t => $('msg').textContent = t;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+// Times look like YouTube's: 1:23 or 1:02:03
+const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, z = n => String(n).padStart(2, '0'); return (h ? h + ':' + z(m) : m) + ':' + z(t % 60); };
+const seconds = s => { s = s.trim(); if (!/^\d+(:[0-5]?\d){0,2}(\.\d+)?$/.test(s)) return NaN; return s.split(':').reduce((a, b) => a * 60 + +b, 0); };
+const canSave = on => { $('save').disabled = $('pdf').disabled = !on; $('where').textContent = on ? 'The Guitar Pro file goes to your Downloads folder. For the PDF, choose “Save as PDF” in the print window and pick a folder.' : 'These turn on when the tab has been read. The Guitar Pro file goes to your Downloads folder.'; };
+for (const k of ['from', 'to']) $(k + 'Now').onclick = async () => { try { $(k).value = clock(tube ? (await tube.ask({ info: true })).now : v.currentTime); } catch (e) { say(e.message); } };
 let url, video, tube; // tube: the YouTube page this panel sits on, when run as an extension
 
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); video = !f.type.startsWith('image/');
-  $('opts').hidden = true; $('done').hidden = $('sheet').hidden = true; $('check').textContent = ''; v.hidden = !video; pic.hidden = video; $('title').value = f.name.replace(/\.[^.]+$/, ''); say('');
+  $('opts').hidden = true; canSave(false); $('sheet').hidden = true; $('check').textContent = ''; v.hidden = !video; pic.hidden = video; $('title').value = f.name.replace(/\.[^.]+$/, ''); say('');
   const el = video ? v : pic; el.src = url;
   try { await new Promise((a, b) => { el[video ? 'onloadeddata' : 'onload'] = a; el.onerror = b; }); }
   catch { return say('This browser can’t open that file. An MP4 (H.264) video usually works.'); }
-  $('to').value = video ? Math.floor(v.duration * 10) / 10 : 0; for (const k of ['from', 'to']) $(k).parentElement.hidden = !video; $('opts').hidden = false;
+  $('from').value = '0:00'; $('to').value = video ? clock(v.duration) : '0:00'; for (const k of ['from', 'to']) $(k).parentElement.hidden = !video; $('opts').hidden = $('done').hidden = false;
 };
 async function grab(t) {
   if (tube) { const f = await tube.ask({ at: t }); cv.width = f.w; cv.height = f.h; return f.rgba; }
@@ -25,15 +30,19 @@ async function grab(t) {
 }
 $('stop').onclick = () => stop = true;
 $('go').onclick = async () => {
-  stop = false; $('go').disabled = true; $('stop').hidden = $('bar').hidden = false; $('done').hidden = $('sheet').hidden = true; $('check').textContent = '';
+  const length = tube ? tube.length : v.duration, first = video ? seconds($('from').value) : 0, end = video ? seconds($('to').value) : 0;
+  if (Number.isNaN(first) || Number.isNaN(end)) return say('Type the times as minutes:seconds, like 1:23.');
+  if (video && end <= first) return say('End has to be later than Start.');
+  if (video && first >= length) return say(`Start is past the end of the video (${clock(length)}).`);
+  stop = false; $('go').disabled = true; $('stop').hidden = $('bar').hidden = false; canSave(false); $('sheet').hidden = true; $('check').textContent = '';
   try {
-    const a = video ? Math.max(0, +$('from').value || 0) : 0, b = video ? Math.max(a, Math.min(+$('to').value || Infinity, (tube ? tube.length : v.duration) - .05)) : 0;
+    const a = first, b = video ? Math.min(end + 1, length) - .05 : 0;   // include the whole last second
     say('Finding the strings…'); if (video && !tube) v.pause(); const frames = [];
     for (let i = 0; i < (video ? 12 : 1); i++) frames.push(await grab(a + (b - a) * (i + .5) / 12));
     if (!await ask('geometry', { frames, w: cv.width, h: cv.height }, frames)) return say('No six-string tab found. Try setting Start and End around the part where the tab shows.');
     const times = []; for (let t = a; t <= b; t += 1) times.push(t); if (video && b - times.at(-1) > .3) times.push(b); let read = 0;
     for (let i = 0; i < times.length && !stop; i++) {
-      say(`Reading the tab: ${Math.round(times[i])} of ${Math.round(b)} seconds`); $('bar').value = i / times.length;
+      say(`Reading the tab: at ${clock(times[i])}, stopping at ${clock(b)}`); $('bar').value = i / times.length;
       const rgba = await grab(times[i]); if ((await ask('frame', { rgba, w: cv.width, h: cv.height }, [rgba])).read) read++;
     }
     const r = await ask('result', { title: $('title').value, tempo: Math.min(400, Math.max(20, +$('tempo').value || 120)), beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
@@ -44,7 +53,7 @@ $('go').onclick = async () => {
 };
 function show(r) {
   const set = new alphaTab.Settings(), imp = new alphaTab.importer.AlphaTexImporter(); imp.initFromString(r.tex, set); score = imp.readScore();
-  $('sheet').hidden = $('done').hidden = false;
+  $('sheet').hidden = false; canSave(true);
   api ??= new alphaTab.AlphaTabApi($('sheet'), { core: { fontDirectory: new URL('vendor/alphatab/font/', location).href, useWorkers: false }, player: { enablePlayer: false }, display: { staveProfile: alphaTab.StaveProfile.Tab }, notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars } });
   api.renderScore(score, [0]);
   const need = +$('beats').value || 4, bad = r.bars.flatMap((b, i) => (b.full && Math.abs(b.length - need) > .01) || b.unsure ? [i + 1] : []);
@@ -74,7 +83,7 @@ if (new URLSearchParams(location.search).has('panel')) {
     const port = e.ports[0], open = new Map(); let n = 0;
     tube = { ask: q => new Promise((a, b) => { open.set(++n, [a, b]); port.postMessage({ ...q, id: n }); }) };
     port.onmessage = m => { const p = open.get(m.data.id); open.delete(m.data.id); m.data.error ? p?.[1](Error(m.data.error)) : p?.[0](m.data); };
-    tube.ask({ info: true }).then(i => { video = true; tube.length = i.length; $('title').value = i.title; $('from').value = 0; $('to').value = Math.floor(i.length); $('opts').hidden = false;
-      say('Set Start and End around the part where the tab shows, then click Read the tab.'); }).catch(x => say(x.message));
+    tube.ask({ info: true }).then(i => { video = true; tube.length = i.length; $('title').value = i.title; $('from').value = '0:00'; $('to').value = clock(i.length); canSave(false); $('done').hidden = false; $('opts').hidden = false;
+      say('Set Start and End around the part where the tab shows. Move the video there and click Now, or type the times.'); }).catch(x => say(x.message));
   });
 }

@@ -3,26 +3,31 @@
 <style>
 :root{color-scheme:light dark;--line:#8885;--accent:#2563eb}
 body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:24px 16px}
-h1{font-size:24px;margin:0 0 4px}p{margin:0 0 16px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:24px 0 0}p{margin:0 0 16px}.note{font-size:14px;opacity:.75}.time{width:80px}#done .row{margin:8px 0}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
 label{display:grid;gap:4px;font-size:14px}input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
 input[type=number]{width:90px}button{font:inherit;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
 button.main{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
 video,#pic{max-width:100%;max-height:300px;display:block}[hidden]{display:none!important}
 progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-top:16px;min-height:40px}
-.panel{padding:16px}.panel h1,.panel #pick{display:none}#paper{position:absolute;left:-9999px;top:0;width:720px;background:#fff;color:#000}
+.panel{padding:16px}.panel h1{font-size:18px;margin:0 80px 8px 0}.panel .intro,.panel #pick{display:none}#paper{position:absolute;left:-9999px;top:0;width:720px;background:#fff;color:#000}
 @media print{body{padding:0;margin:0;max-width:none;background:#fff}body>*{display:none!important}body>#paper{display:block!important;position:static;margin:0 auto}
 #paper .at-surface{height:auto!important}#paper .at-surface>div{position:static!important;break-inside:avoid}@page{margin:12mm}}</style>
 <h1>YouTube Tab Reader</h1>
-<p>Reads the guitar tab shown in a video and saves it for Guitar Pro. Everything happens on your computer.</p>
+<p class="intro">Reads the guitar tab shown in a video and saves it for Guitar Pro. Everything happens on your computer.</p>
 <label id="pick">Video file (or a screenshot)<input type="file" id="file" accept="video/*,image/*"></label>
-<div class="row" id="opts" hidden>
-<label>Title<input id="title"></label><label>Tempo<input id="tempo" type="number" min="20" max="400" value="120"></label>
-<label>Beats per bar<input id="beats" type="number" min="1" max="16" value="4"></label>
-<label>Start (seconds)<input id="from" type="number" min="0" step="any" value="0"></label><label>End (seconds)<input id="to" type="number" min="0" step="any"></label>
-<button class="main" id="go">Read the tab</button><button id="stop" hidden>Stop here</button></div>
+<div id="opts" hidden>
+<div class="row"><label class="clip" for="from">Start (minutes:seconds)<span><input id="from" class="time" inputmode="numeric" placeholder="0:00" value="0:00"> <button id="fromNow" type="button">Now</button></span></label>
+<label class="clip" for="to">End (minutes:seconds)<span><input id="to" class="time" inputmode="numeric" placeholder="0:00"> <button id="toNow" type="button">Now</button></span></label></div>
+<p class="clip note">Now fills in the time where the video is at the moment.</p>
+<div class="row"><label>Title<input id="title"></label><label>Tempo<input id="tempo" type="number" min="20" max="400" value="120"></label>
+<label>Beats per bar<input id="beats" type="number" min="1" max="16" value="4"></label></div>
+<div class="row"><button class="main" id="go">Read the tab</button><button id="stop" hidden>Stop here</button></div>
+</div>
 <video id="v" controls muted playsinline hidden></video><img id="pic" alt="" hidden>
 <div role="status" id="msg"></div><progress id="bar" max="1" value="0" hidden></progress>
-<div class="row" id="done" hidden><button class="main" id="save">Save Guitar Pro file</button><button id="pdf">Save as PDF</button></div>
+<section id="done" hidden><h2>Save the tab</h2>
+<div class="row"><button class="main" id="save" disabled>Guitar Pro file (.gp)</button><button id="pdf" disabled>PDF</button></div>
+<p id="where" class="note"></p></section>
 <div id="check"></div><div id="sheet" hidden></div><div id="paper"></div>
 <script src="vendor/alphatab/alphaTab.min.js"></script><script type="module" src="app.js"></script></html>

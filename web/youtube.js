@@ -28,7 +28,7 @@
       port1.onmessage = async ({ data: q }) => {
         try {
           if (location.href !== page) throw Error('The page moved to another video. Close this panel and open it again.');
-          if (q.info) return port1.postMessage({ id: q.id, length: v.duration, title: document.title.replace(/^\(\d+\) /, '').replace(/ - YouTube$/, '') });
+          if (q.info) return port1.postMessage({ id: q.id, length: v.duration, now: v.currentTime, title: document.title.replace(/^\(\d+\) /, '').replace(/ - YouTube$/, '') });
           if (q.done) { if (moved) v.currentTime = back.time; moved = false; return port1.postMessage({ id: q.id }); }
           if (!moved) { moved = true; back.time = v.currentTime; } v.pause();
           const r = await frame(v, q.at); port1.postMessage({ id: q.id, ...r }, [r.rgba]);
@@ -44,5 +44,6 @@
     if (on && !button) document.body.append(button = el('button', 'position:fixed;right:20px;bottom:20px;z-index:9998;font:600 14px sans-serif;padding:10px 16px;border:0;border-radius:20px;background:#2563eb;color:#fff;cursor:pointer', { id: 'tab-reader-button', textContent: 'Read tab', onclick: open }));
     if (!on && button) { button.remove(); button = null; shut(); }
   }
+  chrome.runtime.onMessage.addListener(m => { if (m === 'open' && button) open(); });
   setInterval(place, 1000); place();
 })();
