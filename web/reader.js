@@ -91,7 +91,7 @@ export class NumberReader {
 
 const AMOUNT = { 4: 4, 5: 1, 6: 2, 7: 3, 8: 5, 9: 6, 10: 8 }; // bend labels, in quarter tones
 
-export function readTab(g, w, h, { y0, gap }, nr, mr) {
+export function readTab(g, w, h, { y0, gap }, nr, mr, tr) {
   // cut out the tab, measure darkness, scale to G
   const a = Math.max(0, Math.floor(y0 - 10 * gap)), b = Math.min(h, Math.ceil(y0 + 10 * gap)), r = Math.round(gap * .64);
   const d = darkness(g.subarray(a * w, b * w), w, b - a, r, r), s = G / gap, W = Math.round(w * s), z = new Float32Array(W * ROWS);
@@ -176,10 +176,11 @@ export function readTab(g, w, h, { y0, gap }, nr, mr) {
   // bar lines run from string 1 to string 6 and stop there
   const bars = [];
   for (let x = 0; x < W; x++) if (col(x, TOP + 3, S6 - 3, .3) > .97 && col(x, S6 + 8, S6 + 20, .3) < .2 && !cursor(x)) { if (!bars.length || x - bars.at(-1) > 8) bars.push(x); else bars[bars.length - 1] = x; }
+  const times = tr ? signatures() : [];
   // a bar with no stems at all can still hold a whole note
   for (let i = 0; i + 1 < bars.length; i++) if (bars[i + 1] - bars[i] > 2 * G && !beats.some(b => b.x > bars[i] && b.x < bars[i + 1])) {
     const found = [];
-    for (let k = 0; k < 6; k++) for (let x = bars[i] + 14; x < bars[i + 1] - 10; x += 4) if (!blank(x, TOP + k * G)) {
+    for (let k = 0; k < 6; k++) for (let x = bars[i] + 14; x < bars[i + 1] - 10; x += 4) if (!times.some(t => x > t.l - 10 && x < t.r + 10) && !blank(x, TOP + k * G)) {
       const c = look(x, TOP + k * G - 1, [-2, 0, 2]); if (c.sure < .9) continue;
       const o = found.find(f => f.string === k + 1 && Math.abs(f.at - c.x) < 24), n = { string: k + 1, fret: c.k === X ? 'X' : c.k, at: c.x, x: c.x / s, sure: c.sure }; if (!o) found.push(n); else if (n.sure > o.sure) Object.assign(o, n);
     }
@@ -187,7 +188,31 @@ export function readTab(g, w, h, { y0, gap }, nr, mr) {
   }
   beats.sort((p, q) => p.x - q.x);
   const words = mr ? above() : [];
-  return { beats: beats.map(t => ({ ...t, x: t.x / s })), bars: bars.map(x => x / s), tuplets, words };
+  return { beats: beats.map(t => ({ ...t, x: t.x / s })), bars: bars.map(x => x / s), tuplets, words, times: times.map(t => ({ ...t, x: t.x / s })) };
+
+  // Time signatures: two numbers stacked around the middle of the staff, with no stem.
+  function signatures() {
+    const rows = [], out = []; for (let y = TOP + 2; y < S6 - 2; y++) if (Math.abs((y - TOP + G / 2) % G - G / 2) > 2) rows.push(y);   // between the strings
+    const span = x => { let t = 0, b = 0, n = 0; for (const y of rows) if (z[y * W + x] > hi * .45) { t ||= y; b = y; n++; } return n > 2 ? { t, b } : null; };
+    for (let x = 0; x < W; x++) {
+      let q = span(x); if (!q) continue; const l = x; let r = x, t = q.t, b = q.b;
+      for (let e = x + 1; e < W && e - r < 5; e++) if (q = span(e)) { r = e; t = Math.min(t, q.t); b = Math.max(b, q.b); }
+      x = r; if (r - l < G * .4 || r - l > G * 3.6 || b - t < G * 1.8 || Math.abs((t + b) / 2 - (TOP + 2.5 * G)) > G * .5) continue;
+      if (beats.some(q => q.x > l - 6 && q.x < r + 6) || bars.some(q => q > l - 3 && q < r + 3)) continue;
+      const mid = TOP + 2.5 * G, cx = (l + r) / 2, read = up => {                       // the best of a few sizes
+        let best = { sure: 0 };
+        for (const half of [Math.max(mid - t, b - mid), (b - t) / 2 + 1, (b - t) / 2 + 3]) {
+          const c = (t + b) / 2, k = half / OH, win = new Float32Array(OW * OH); let m = .3;
+          for (let i = 0; i < OH; i++) for (let j = 0; j < OW; j++) { const X_ = cx + (j + .5 - OW / 2) * k - .5, Y = (up ? c - half : c) + (i + .5) * k - .5, a = Math.floor(X_), d = Math.floor(Y), u = X_ - a, v = Y - d;
+            if (a < 0 || a + 1 >= W) continue; const o = d * W + a, p = Math.max(0, (z[o] * (1 - u) + z[o + 1] * u) * (1 - v) + (z[o + W] * (1 - u) + z[o + W + 1] * u) * v); win[i * OW + j] = p; m = Math.max(m, p); }
+          const p = tr.read(win.map(v => v / m)); let n = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[n]) n = i; if (n < p.length - 1 && p[n] > best.sure) best = { n: n + 1, sure: p[n] };
+        }
+        return best;
+      };
+      const n = read(true), d = read(false); if (n.sure > .8 && d.sure > .8 && [2, 4, 8, 16].includes(d.n)) out.push({ x: cx, l, r, n: n.n, d: d.n, sure: n.sure * d.sure });
+    }
+    return out;
+  }
 
   // Everything over the staff: bends, slides, hammer-ons, pull-offs and words.
   function above() {

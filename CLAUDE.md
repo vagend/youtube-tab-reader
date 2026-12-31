@@ -14,10 +14,12 @@
 - web/ is also the extension. youtube.js adds the button on youtube.com, seeks the player and passes frames to index.html?panel in a frame.
 - reader.js reads one frame. The number sits on top of its stem, so it looks only there. A small network (model.bin) names the number.
 - reader.js above() reads what is over the staff: a second network (marks.bin) names H, P, sl and bend amounts, then it follows the bend arrows to their notes. Words go to Tesseract in app.js.
+- reader.js signatures() finds two stacked numbers mid-staff with no stem; a third network (times.bin) reads each half. A signature counts until the next one; with none shown, the typed beats per bar is used.
+- Known gap: stem and beam positions are fixed distances under string 6, fitted to one video's style. Shorter stems aren't found.
 - Tuplets come only from the brackets under the notes; the number is worked out from the notes inside.
 - Each page is read three times. A bar line or empty stem must show in most reads, because the moving playback line can look like one.
 - assemble.js lines frames up by the notes they share, lets frames vote on each number, and writes alphaTex. alphaTab turns that into .gp.
-- train/ makes the network from drawn examples only (synth.py, marks.py, train.py; needs numpy, opencv-python-headless, pillow, jax, optax). Real screenshots are for testing, never training.
+- train/ makes the network from drawn examples only (synth.py, marks.py, times.py, train.py; needs numpy, opencv-python-headless, pillow, jax, optax). Real screenshots are for testing, never training.
 
 - Keep alphaTab's "alphaTab.net" label visible in the drawn tab and PDF; its license header requires it.
 
@@ -30,4 +32,5 @@
 - node test/save.cjs VIDEO: save, overwrite and rename with real files
 - node test/switch.cjs VIDEO: the on/off switch in the toolbar menu
 - node test/file.cjs VIDEO OUT.gp SHOT.png: a downloaded video, from the toolbar menu to a saved .gp
+- node test/times.cjs FOLDER, then node test/frames.mjs FOLDER: a drawn tab with 19 time signatures
 - node test/dump.mjs FILE.gp: print a .gp as text

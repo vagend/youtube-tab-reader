@@ -55,7 +55,7 @@ $('go').onclick = async () => {
     }
     say('Reading section names and tempo…'); const texts = await words();
     const r = await ask('result', { texts, title: $('title').value, tempo: Math.min(400, Math.max(20, +$('tempo').value || 120)), beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
-    if (!r.tex) return say('The strings were found, but no notes with stems. Tabs that show only numbers aren’t supported yet.');
+    if (!r.tex || !r.stems) return say('The strings were found, but no note stems it can read. Tabs that show only numbers, or have short stems, aren’t supported yet.');
     show(r);
   } catch (e) { say('Something went wrong: ' + e.message); }
   finally { tube?.ask({ done: true }).catch(() => {}); $('go').disabled = false; $('stop').hidden = $('bar').hidden = true; }
@@ -82,7 +82,7 @@ function show(r) {
   $('sheet').hidden = false; canSave(true);
   api ??= new alphaTab.AlphaTabApi($('sheet'), { core: { fontDirectory: new URL('vendor/alphatab/font/', location).href, useWorkers: false }, player: { enablePlayer: false }, display: { staveProfile: alphaTab.StaveProfile.Tab }, notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars } });
   api.renderScore(score, [0]);
-  const need = +$('beats').value || 4, bad = r.bars.flatMap((b, i) => (b.full && Math.abs(b.length - need) > .01) || b.unsure ? [i + 1] : []);
+  const bad = r.bars.flatMap((b, i) => (b.full && Math.abs(b.length - b.need) > .01) || b.unsure ? [i + 1] : []);
   say(`Read ${r.bars.reduce((a, b) => a + b.n, 0)} notes and chords in ${r.bars.length} bars.`);
   $('check').textContent = (bad.length ? `Check these bars, where the count is off or a number was hard to read: ${bad.join(', ')}. ` : '') + (r.jumps ? `The tab jumped ${r.jumps} time${r.jumps > 1 ? 's' : ''} with nothing in common before and after, so notes may be missing there.` : '');
 }

@@ -9,13 +9,14 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Note lengths from stems, beams, flags and dots, plus triplets and other tuplets
 - Bends (with releases and pre-bends), slides, hammer-ons and pull-offs
 - Section names and tempo changes written over the tab
-- Bar lines
+- Bar lines and time signatures, including changes from bar to bar
 - Tabs that scroll sideways or jump a screen at a time
 
 ## What it doesn't do yet
 - Vibrato, grace notes and rests
-- Time signature, tuning and repeats (you type in the beats per bar and the starting tempo)
-- Tabs that show only numbers, with no stems
+- Tuning and repeats
+- The starting tempo and beats per bar, when the video doesn't show them (you type them in)
+- Tabs that show only numbers, or whose note stems are short
 - Light-on-dark tabs, and basses or 7-string guitars
 
 ## Install it in Chrome or Edge
