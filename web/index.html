@@ -25,7 +25,7 @@ progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-t
 <div class="row"><label class="clip" for="from">Start (minutes:seconds)<span><input id="from" class="time" inputmode="numeric" placeholder="0:00" value="0:00"> <button id="fromNow" type="button">Now</button></span></label>
 <label class="clip" for="to">End (minutes:seconds)<span><input id="to" class="time" inputmode="numeric" placeholder="0:00"> <button id="toNow" type="button">Now</button></span></label></div>
 <p class="clip note">Now fills in the time where the video is at the moment.</p>
-<div class="row"><label>Title<input id="title"></label><label>Tempo<input id="tempo" type="number" min="20" max="400" value="120"></label>
+<div class="row"><label>Title<input id="title"></label><label>Tempo<input id="tempo" type="number" min="20" max="400" placeholder="Auto"></label>
 <label title="Used until the video shows a time signature">Beats per bar<input id="beats" type="number" min="1" max="16" value="4"></label></div>
 <div class="row"><button class="main" id="go">Read the tab</button><button id="stop" hidden>Stop here</button></div>
 </div>
@@ -37,5 +37,5 @@ progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-t
 <div class="row"><button id="overwrite">Overwrite it</button></div>
 <div class="row"><label>New name<input id="newName"></label><button id="rename">Save with new name</button><button id="cancelSave">Cancel</button></div></div>
 <p id="where" class="note"></p></section>
-<div id="check"></div><div id="sheet" hidden></div><div id="paper"></div>
+<div id="speed"></div><div id="check"></div><div id="sheet" hidden></div><div id="paper"></div>
 <script src="vendor/tesseract/tesseract.min.js"></script><script src="vendor/alphatab/alphaTab.min.js"></script><script type="module" src="app.js"></script></html>

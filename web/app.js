@@ -47,14 +47,14 @@ $('go').onclick = async () => {
     const a = first, b = video ? Math.min(end + 1, length) - .05 : 0;   // include the whole last second
     say('Finding the strings…'); if (video && !tube) v.pause(); const frames = [];
     for (let i = 0; i < (video ? 12 : 1); i++) frames.push(await grab(a + (b - a) * (i + .5) / 12));
-    if (!await ask('geometry', { frames, w: cv.width, h: cv.height }, frames)) return say('No six-string tab found. Try setting Start and End around the part where the tab shows.');
+    const found = await ask('geometry', { frames, w: cv.width, h: cv.height }, frames); if (!found) return say('No six-string tab found. Try setting Start and End around the part where the tab shows.');
     const times = []; for (let t = a; t <= b; t += 1) times.push(t); if (video && b - times.at(-1) > .3) times.push(b); let read = 0;
     for (let i = 0; i < times.length && !stop; i++) {
       say(`Reading the tab: at ${clock(times[i])}, stopping at ${clock(b)}`); $('bar').value = i / times.length;
-      const rgba = await grab(times[i]); if ((await ask('frame', { rgba, w: cv.width, h: cv.height }, [rgba])).read) read++;
+      const rgba = await grab(times[i]); if ((await ask('frame', { rgba, w: cv.width, h: cv.height, t: video ? times[i] : undefined }, [rgba])).read) read++;
     }
-    say('Reading section names and tempo…'); const texts = await words();
-    const r = await ask('result', { texts, title: $('title').value, tempo: Math.min(400, Math.max(20, +$('tempo').value || 120)), beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
+    say('Reading section names and tempo…'); const texts = await words(), numbers = await words('numbers');
+    const r = await ask('result', { texts, numbers, title: $('title').value, tempo: +$('tempo').value ? Math.min(400, Math.max(20, +$('tempo').value)) : 0, beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
     if (!r.tex || !r.stems) return say('The strings were found, but no note stems it can read. Tabs that show only numbers, or have short stems, aren’t supported yet.');
     show(r);
   } catch (e) { say('Something went wrong: ' + e.message); }
@@ -62,29 +62,31 @@ $('go').onclick = async () => {
 };
 // Words over the staff (section names, tempo) are read by Tesseract, also on this computer.
 let ocr;
-async function words() {
-  const list = await ask('words'), out = []; if (!list.length) return out;
+async function words(what = 'words') {
+  const list = await ask(what), out = [], digits = what === 'numbers'; if (!list.length) return out;
   try {
     const at = f => new URL('vendor/tesseract/' + f, location).href;
     ocr ??= await Tesseract.createWorker('eng', 1, { workerPath: at('worker.min.js'), corePath: at('tesseract-core-simd-lstm.wasm.js'), langPath: at('').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none' });
-    await ocr.setParameters({ tessedit_pageseg_mode: '7' });
-    for (const t of list.slice(0, 200)) {
+    await ocr.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: digits ? '0123456789' : '' });
+    for (const t of list.slice(0, 2000)) {
       const a = document.createElement('canvas'), k = 4, b = document.createElement('canvas'), d = new ImageData(t.w, t.h); a.width = t.w; a.height = t.h;
       t.px.forEach((v, i) => { d.data.set([v, v, v, 255], i * 4); }); a.getContext('2d').putImageData(d, 0, 0);
       b.width = t.w * k + 40; b.height = t.h * k + 40; const x = b.getContext('2d'); x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, b.width, b.height); x.imageSmoothingQuality = 'high'; x.drawImage(a, 20, 20, t.w * k, t.h * k);
-      const { data } = await ocr.recognize(b); if (window.logText || location.hash === '#log') console.error('text', data.confidence, data.text.trim()); out.push(data.confidence > 55 ? data.text.trim() : '');
+      const { data } = await ocr.recognize(b); if (window.logText || location.hash === '#log') console.error('text', data.confidence, data.text.trim()); out.push(data.confidence > (digits ? 30 : 55) ? data.text.trim() : '');
     }
   } catch (e) { console.error('Reading text failed', e); }
   return out;
 }
 function show(r) {
-  const set = new alphaTab.Settings(), imp = new alphaTab.importer.AlphaTexImporter(); imp.initFromString(r.tex, set); score = imp.readScore();
+  const set = new alphaTab.Settings(), imp = new alphaTab.importer.AlphaTexImporter(); imp.initFromString(r.tex, set); try { score = imp.readScore(); } catch (e) { console.error('text of the tab', r.tex); throw e; }
   $('sheet').hidden = false; canSave(true);
   api ??= new alphaTab.AlphaTabApi($('sheet'), { core: { fontDirectory: new URL('vendor/alphatab/font/', location).href, useWorkers: false }, player: { enablePlayer: false }, display: { staveProfile: alphaTab.StaveProfile.Tab }, notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars } });
-  api.renderScore(score, [0]);
+  api.renderScore(score, score.tracks.map((_, i) => i));
   const bad = r.bars.flatMap((b, i) => (b.full && Math.abs(b.length - b.need) > .01) || b.unsure ? [i + 1] : []);
-  say(`Read ${r.bars.reduce((a, b) => a + b.n, 0)} notes and chords in ${r.bars.length} bars.`);
-  $('check').textContent = (bad.length ? `Check these bars, where the count is off or a number was hard to read: ${bad.join(', ')}. ` : '') + (r.jumps ? `The tab jumped ${r.jumps} time${r.jumps > 1 ? 's' : ''} with nothing in common before and after, so notes may be missing there.` : '');
+  say(`Read ${r.bars.reduce((a, b) => a + b.n, 0)} notes and chords in ${r.bars.length} bars${r.guitars > 1 ? `, for ${r.guitars} guitars` : ''}.`);
+  const t = r.tempo.all.filter((v, i, a) => v !== a[i - 1]), list = t.length > 6 ? `${Math.min(...t)} to ${Math.max(...t)}, changing ${t.length - 1} times` : t.join(', then ');
+  $('speed').textContent = r.tempo.from === 'line' ? `Tempo: ${list}, worked out from the moving playback line and any tempo printed in the video.` : r.tempo.from === 'printed' ? `Tempo: ${list}, as printed in the video.` : r.tempo.from === 'typed' ? `Tempo: ${list}.` : 'Tempo: 120. The video shows no tempo and no moving playback line, so this is a guess. Type the right one above and read it again.';
+  $('check').textContent = (r.partly ? `The video shows one tab at some times and ${r.guitars} at others. Guitar 1 is always the top tab; the others are left empty where they aren’t shown. ` : '') + (r.tabs > r.guitars ? 'The video shows more than one tab, but their bar lines don’t line up, so only one was read. ' : '') + (r.skipped.length ? `Left out a different tab, shown at ${r.skipped.map(clock).join(', ')}, that doesn’t connect to this one. ` : '') + (r.gaps ? `${r.gaps} bar${r.gaps > 1 ? 's were' : ' was'} never shown, going by the bar numbers, and left empty. ` : '') + (bad.length ? `Check these bars, where the count is off or a number was hard to read: ${bad.join(', ')}. ` : '') + (r.jumps ? `The tab jumped ${r.jumps} time${r.jumps > 1 ? 's' : ''} with nothing in common before and after, so notes may be missing there.` : '');
 }
 // The PDF comes from the browser's print window. Lay the tab out at paper width first, one line per block so pages break between lines.
 $('pdf').onclick = async () => {

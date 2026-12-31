@@ -52,6 +52,43 @@ export function findStrings(p) {
   return best;
 }
 
+// Every tab staff in the picture, top to bottom: two guitars can be shown at once. ref: a staff already known
+export function findStaves(p, ref) {
+  const out = [], q = p.slice(); let first = ref;
+  for (let i = 0; i < 4 && out.length < 3; i++) {
+    const g = findStrings(q); if (!g.score || first && g.score < first.score * .2) break;
+    const fits = !first || Math.abs(g.gap / first.gap - 1) < .12; if (fits && g.score > 2) { out.push(g); first ??= g; }
+    for (let y = Math.max(0, Math.floor(g.y0 - g.gap)); y < Math.min(q.length, g.y0 + 6 * g.gap); y++) q[y] = 0;
+  }
+  return out.sort((a, b) => a.y0 - b.y0);
+}
+// The emptiest height between two staffs, where one guitar's marks end and the next one's begin. ink: how dark each row is
+export function between(ink, a, b) {
+  const l = Math.round(a.y0 + 6 * a.gap), r = Math.round(b.y0 - b.gap), low = Math.min(...ink.slice(l, r)); let best = [l, l], from = -1;
+  for (let y = l; y <= r; y++) { if (y < r && ink[y] <= low + .002) { if (from < 0) from = y; } else if (from >= 0) { if (y - from > best[1] - best[0]) best = [from, y]; from = -1; } }
+  return Math.round((best[0] + best[1]) / 2);
+}
+// One guitar's part of the picture, with the others painted over; walls: bar lines that run on from staff to staff
+export function partOf(g, w, h, geos, cuts, i) {
+  if (geos.length < 2) return { g, walls: [] };
+  const top = i ? cuts[i - 1] : 0, end = i < cuts.length ? cuts[i] : h, walls = []; let from = -1;
+  for (let x = 0; x <= w; x++) { let dark = x < w; for (let j = 0; j + 1 < geos.length && dark; j++) for (let y = Math.round(geos[j].y0 + 5.5 * geos[j].gap); y < geos[j + 1].y0 - geos[j].gap * .5; y += 2) if (g[y * w + x] > 150) { dark = false; break; } if (dark) { if (from < 0) from = x; } else if (from >= 0) { if (x - from < geos[0].gap * .5) walls.push((from + x - 1) / 2); from = -1; } }
+  const out = g.slice(), fill = (a, b, src) => { let was = 244; for (let x = 0; x < w; x++) { const v = g[src * w + x]; if (v > 170 && !walls.some(q => Math.abs(q - x) < 4)) was = v; for (let y = a; y < b; y++) out[y * w + x] = was; } };
+  if (top) fill(0, top, top); if (end < h) fill(end, h, end); return { g: out, walls };
+}
+// Where the playback line is: a thin upright line over the staff, of any color, that differs from both sides. null: none
+export function playhead(rgba, w, h, { y0, gap }) {
+  const rows = []; for (let y = Math.max(0, Math.round(y0 - 5 * gap)); y < y0 - .4 * gap; y += 2) rows.push(y); if (rows.length < 12) return null;
+  const s = new Float32Array(w), d = Math.max(4, Math.round(gap * .28)); let best = 0, x0 = 0, next = 0;
+  for (let x = d + 1; x < w - d - 1; x++) {
+    const v = rows.map(y => { const o = (y * w + x) * 4; let l = 0, r = 0; for (let c = 0; c < 3; c++) { l += Math.abs(rgba[o + c] - rgba[o + c - d * 4]); r += Math.abs(rgba[o + c] - rgba[o + c + d * 4]); } return Math.min(l, r); }).sort((a, b) => a - b);
+    s[x] = v[Math.floor(v.length * .3)]; if (s[x] > best) { best = s[x]; x0 = x; }
+  }
+  for (let x = 0; x < w; x++) if (Math.abs(x - x0) > d + 2) next = Math.max(next, s[x]);
+  if (best < 24 || best < next * 2) return null;
+  let a = 0, b = 0; for (let x = x0 - 3; x <= x0 + 3; x++) if (s[x] > best * .4) { a += s[x] * x; b += s[x]; } return a / b;
+}
+
 export class NumberReader {
   constructor(shapes, buf) { let o = 0; for (const [k, s] of shapes) { const n = s.reduce((a, b) => a * b, 1); this[k] = new Float32Array(buf, o * 4, n); o += n; } }
   conv(x, h, w, ci, W, B, k) {
@@ -95,7 +132,7 @@ const AMOUNT = { 4: 4, 5: 1, 6: 2, 7: 3, 8: 5, 9: 6, 10: 8 }; // bend labels, in
 export async function loadNets(load) {
   const names = ['model', 'marks', 'times', 'rests'], all = await Promise.all(names.map(load)); return Object.fromEntries(names.map((n, i) => [n, new NumberReader(...all[i])]));
 }
-export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr, rests: rr }) {
+export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr, rests: rr }, walls = []) {
   // cut out the tab, measure darkness, scale to G
   const a = Math.max(0, Math.floor(y0 - 10 * gap)), b = Math.min(h, Math.ceil(y0 + 10 * gap)), r = Math.round(gap * .64);
   const d = darkness(g.subarray(a * w, b * w), w, b - a, r, r), s = G / gap, W = Math.round(w * s), z = new Float32Array(W * ROWS);
@@ -149,8 +186,9 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
   const beats = [];
   // the moving playback line runs far above and below the staff; it is not part of the tab
   const cursor = x => [-2, -1, 0, 1, 2].some(d => x + d >= 0 && x + d < W && col(x + d, TOP - 60, TOP - 22, .1) > .85 && col(x + d, S6 + 58, S6 + 84, .1) > .85);
+  const wall = x => walls.some(q => Math.abs(q * s - x) < 5);                          // a line running on to another staff
   const thin = test => { for (let x = 0; x < W; x++) if (test(x)) { let e = x; while (e < W && test(e)) e++;
-    const m = (x + e - 1) / 2; if (e - x < G * .4 && !cursor(Math.round(m)) && !beats.some(b => Math.abs(b.x - m) < 5)) beats.push({ x: m }); x = e; } };
+    const m = (x + e - 1) / 2; if (e - x < G * .4 && !cursor(Math.round(m)) && !wall(m) && !beats.some(b => Math.abs(b.x - m) < 5)) beats.push({ x: m }); x = e; } };
   thin(x => col(x, S6 + 7, S6 + 22, .35) > .95 && col(x, S6 + 30, S6 + 47, .35) > .8);   // most stems; looks above the beams
   thin(x => col(x, S6 + 30, S6 + 47) > .8);                                             // short ones, for held notes
   const sure = new Set(beats); thin(x => col(x, S6 + 32, S6 + 46, .3) > .85);           // faint short ones, kept only under a clear number
@@ -169,7 +207,7 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
     const x = Math.round(t.x); t.long = col(x, S6 + 19, S6 + 27, .4) > .7;
     // the number sits just above the top of the stem; other strings are only chord notes
     t.notes = []; t.hidden = lines.some(l => Math.abs(l - t.x) < 15); const tr = strokes(x); if (tr) t.tremolo = tr.n;
-    for (let i = 0; i < 6; i++) { if (tr && TOP + i * G > tr.y - 8 && TOP + i * G < tr.y + 11 * tr.n) continue; if (blank(t.x, TOP + i * G)) continue; let c = look(t.x - 1.5, TOP + i * G - 1, [0]); if (c.any < .0005) c = look(t.x - 1.5, TOP + i * G - 1, [-2.5, 2.5]); if (c.any < .0005) continue; c = sixOrEight(look(t.x - 1.5, TOP + i * G - 1, [-3, -1.5, 0, 1.5, 3]), TOP + i * G - 1); if (c.sure > .5) t.notes.push({ string: i + 1, fret: c.k === X ? 'X' : c.k, x: c.x / s, sure: c.sure, paren: paren(c, TOP + i * G) }); }
+    for (let i = 0; i < 6; i++) { if (tr && TOP + i * G > tr.y - 8 && TOP + i * G < tr.y + 11 * tr.n) continue; if (blank(t.x, TOP + i * G)) continue; let c = look(t.x - 1.5, TOP + i * G - 1, [0]); if (c.any < .0005) c = look(t.x - 1.5, TOP + i * G - 1, [-2.5, 2.5]); if (c.any < .0005) continue; c = sixOrEight(look(t.x - 1.5, TOP + i * G - 1, [-3, -1.5, 0, 1.5, 3]), TOP + i * G - 1); if (c.sure > .5 || c.sure > .15 && c.k !== X && broken(t.x / s, i)) t.notes.push({ string: i + 1, fret: c.k === X ? 'X' : c.k, x: c.x / s, sure: c.sure, paren: paren(c, TOP + i * G) }); }
   }
   for (let i = beats.length; i--;) if (!sure.has(beats[i]) && !(beats[i].notes.length ? beats[i].notes.every(n => n.sure > .95) : held.has(beats[i]))) beats.splice(i, 1);
   // beams join neighboring stems; a lone stem can have flags or a dot
@@ -183,13 +221,19 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
     const cnt4 = q => { const c = cnt(q); let n = 0, m = 0; for (let y = S6 + 11; y < S6 + 24; y++) m = Math.max(m, n = ink(q, y) ? n + 1 : 0); return c === 3 && m > 3 ? 4 : c; };   // a fourth beam sits higher
     if (t.joined || prev) t.beams = Math.max(t.joined ? cnt4(x + 4) : 0, prev ? cnt4(x - 4) : 0);
     else t.beams = cnt(x + 6) && !blob(x) ? Math.min(3, Math.max(cnt(x + 6), cnt(x + 4) > 2 && cnt(x + 5) > 2 || cnt(x + 7) > 2 && cnt(x + 8) > 2 ? 3 : 0)) : 0;
-    t.dot = blob(x);
+    t.dot = blob(x); if (t.dot && !t.beams && !t.joined && !prev && !(n && n.x - t.x < 21) && tail(x)) t.beams = 1;   // a flag with its dot underneath
   }
   function paren(c, y) { // (12): ink beside all four corners of the number, but not a circle
     const d = c.k > 9 && c.k !== X ? 9 : 4, at = (dir, ys) => { let q = 0, n = 0; for (const k of ys) for (let i = 2; i < 11; i++) if (z[(y + k) * W + Math.round(c.x) + dir * (d + i)] > hi * .4) { q += i; n++; break; } return n > ys.length / 2 ? q / n : null; };
     if (c.x < 24 || c.x > W - 24) return false;
     return [-1, 1].every(dir => [[-8, -7], [7, 8]].every(ys => { const e = at(dir, ys); return e !== null && e > 2.4 && e < 8.6; })) && ![-11, -12, -13, -14, -15].some(k => { let n = 0; for (let i = -4; i <= 4; i++) if (z[(y + k) * W + Math.round(c.x) + i] > hi * .3) n++; return n > 6; });
   }
+  function broken(x, i) { // the string's line stops on both sides of a number
+    const y = Math.round(y0 + i * gap), up = Math.max(2, Math.round(gap * .3)), dark = q => { const l = Math.min(g[(y - 1) * w + q], g[y * w + q], g[(y + 1) * w + q]); return (g[(y - up) * w + q] + g[(y + up) * w + q]) / 2 - l; };
+    const at = (a, b) => { let v = 0, n = 0; for (let q = Math.round(a); q <= b; q++) if (q >= 0 && q < w) { v += dark(q); n++; } return n ? v / n : 1e9; }, k = gap / 20, all = Array.from({ length: 60 }, (_, j) => dark(Math.floor((j + .5) * w / 60))).sort((a, b) => a - b), line = all[36];
+    return line > 12 && at(x - 8 * k, x - 6 * k) < line * .4 && at(x + 5 * k, x + 7 * k) < line * .4;
+  }
+  function tail(x) { let c = 0; for (let y = S6 + 9; y < S6 + 21; y++) for (let q = x + 8; q < x + 18; q++) if (ink(q, y)) { c++; break; } return c > 9; }   // the curved end of a flag
   function blob(x) { // a small round spot to the right of the stem
     for (let q = x + 4; q < x + 12; q++) for (let y = S6 + 24; y < S6 + 54; y++) if (ink(q, y)) {
       let l = q, r = q, u = y, v = y, grew = true;
@@ -213,6 +257,7 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
   // bar lines run from string 1 to string 6 and stop there
   const bars = [];
   for (let x = 0; x < W; x++) if (col(x, TOP + 3, S6 - 3, .3) > .97 && col(x, S6 + 8, S6 + 20, .3) < .2 && !cursor(x)) { if (!bars.length || x - bars.at(-1) > 8) bars.push(x); else bars[bars.length - 1] = x; }
+  for (const q of walls) if (!bars.some(b => Math.abs(b - q * s) < 9)) bars.push(Math.round(q * s)); bars.sort((a, b) => a - b);
   // what is printed over each bar line: the bar number, kept as a picture to tell bars apart
   const marks = bars.map(q => { const p = new Float32Array(44 * 24); if (q < 20 || q > W - 32 || lines.some(l => l > q - 18 && l < q + 30)) return null; for (let y = 0; y < 24; y++) for (let x = 0; x < 44; x++) p[y * 44 + x] = Math.max(0, z[(TOP - 28 + y) * W + q - 16 + x]) / hi; return p; });
   const times = tr ? signatures() : [];
@@ -228,8 +273,8 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
   if (rr) rests();
   beats.sort((p, q) => p.x - q.x);
   joins();
-  const waves = [], words = mr ? above() : [];
-  return { beats: beats.map(t => ({ ...t, x: t.x / s })), W: W / s, bars: bars.map(x => x / s), marks, tuplets, words, waves, times: times.map(t => ({ ...t, x: t.x / s })) };
+  const waves = [], dives = [], depths = [], words = mr ? above() : [];
+  return { beats: beats.map(t => ({ ...t, x: t.x / s })), W: W / s, bars: bars.map(x => x / s), marks, tuplets, words, waves, dives, depths, times: times.map(t => ({ ...t, x: t.x / s })) };
 
   // Rests: marks in the middle of the staff that belong to no stem.
   function rests() {
@@ -240,9 +285,14 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
       const win = new Float32Array(OW * OH); let m = .3;
       for (let i = 0; i < OH; i++) for (let j = 0; j < OW; j++) { let v = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { const X_ = Math.round(cx) + (j - OW / 2) * k + b, Y = Math.round(mid) + (i - OH / 2) * k + a; if (X_ >= 0 && X_ < W) v += Math.max(0, z[Y * W + X_]) / k / k; } win[i * OW + j] = v; m = Math.max(m, v); }
       const p = rr.read(win.map(v => v / m)); let n = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[n]) n = i;
-      if (n < 6 && p[n] > .9) found.push({ x: cx, notes: [], rest: 2 ** n, beams: 0, joined: false, dot: false, long: true });
+      if (n < 6 && p[n] > .9) found.push({ x: cx, notes: [], rest: 2 ** n, beams: 0, joined: false, dot: spotted(Math.round(cx)), long: true });
     }
     beats.push(...found);
+    function spotted(c) { // the dot of a dotted rest: small and round, between the second and third strings
+      const Y = Math.round(TOP + 1.5 * G), on = (x, y) => x < W && z[y * W + x] > hi * .4, full = (x0, x1, y0, y1) => { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) n += on(x, y); return n / (x1 - x0 + 1) / (y1 - y0 + 1); };
+      for (let x = c + 8; x < c + 22; x++) for (let y = Y - 3; y <= Y + 3; y++) if (full(x - 1, x + 1, y - 1, y + 1) === 1 && full(x - 5, x - 4, y - 4, y + 4) < .1 && full(x + 4, x + 5, y - 4, y + 4) < .1 && full(x - 3, x + 3, y - 5, y - 4) < .2 && full(x - 3, x + 3, y + 4, y + 5) < .2) return true;
+      return false;
+    }
   }
 
   // Slurs and slide strokes drawn between two notes, or beside one.
@@ -304,18 +354,18 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
     const level = y => { const r = g.slice(y * w, y * w + w).sort(); return r[Math.floor(w * .7)]; }, bg = level(Math.max(0, Math.round(y0 - gap * .5)));
     let sky = Math.round(y0 - gap * .35); while (sky > a && Math.abs(level(sky - 1) - bg) < 25) sky--;
     const y1 = Math.max(0, Math.ceil(TOP - (y0 - sky) * s) + 3), y2 = TOP - 3, dark = (x, y) => x >= 0 && x < W && y >= y1 && y < ROWS && z[y * W + x] > hi * .3;
-    const seen = new Uint8Array(W * y2), boxes = [];
+    const seen = new Uint16Array(W * y2), boxes = [];
     for (let y = y1; y < y2; y++) for (let x = 0; x < W; x++) if (!seen[y * W + x] && dark(x, y)) {
-      const b = { l: x, r: x, t: y, b: y }, todo = [[x, y]]; seen[y * W + x] = 1;
+      const b = { l: x, r: x, t: y, b: y }, todo = [[x, y]], id = b.id = boxes.length + 1; seen[y * W + x] = id;
       while (todo.length) { const [p, q] = todo.pop(); b.l = Math.min(b.l, p); b.r = Math.max(b.r, p); b.t = Math.min(b.t, q); b.b = Math.max(b.b, q);
-        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const u = p + i, v = q + j; if (u >= 0 && u < W && v >= y1 && v < y2 && !seen[v * W + u] && dark(u, v)) { seen[v * W + u] = 1; todo.push([u, v]); } } }
+        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const u = p + i, v = q + j; if (u >= 0 && u < W && v >= y1 && v < y2 && !seen[v * W + u] && dark(u, v)) { seen[v * W + u] = id; todo.push([u, v]); } } }
       boxes.push(b);
     }
     const tipOf = (x, b) => { for (let y = b + 1; y < Math.min(b + 14, TOP - 4); y++) for (const dx of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 8, -8, 10, -10]) if (dark(Math.round(x) + dx, y)) return { x: Math.round(x) + dx, y }; return null; };   // the arrow under an amount
     // vibrato: a long, low wave
     for (const b of boxes) if (b.r - b.l > 1.5 * G && b.b - b.t > 2 && b.b - b.t < 12) {
       let turns = 0, dir = 0, ext = null; for (let x = b.l; x <= b.r; x++) { let y = b.t, n = 0, c = 0; for (; y <= b.b; y++) if (dark(x, y)) { c += y; n++; } if (!n) continue; c /= n; if (ext === null) ext = c; if (dir >= 0 && c < ext - 1.5) { if (dir) turns++; dir = -1; ext = c; } else if (dir <= 0 && c > ext + 1.5) { if (dir) turns++; dir = 1; ext = c; } else ext = dir > 0 ? Math.max(ext, c) : dir < 0 ? Math.min(ext, c) : ext; }
-      if (turns > 3 && turns > (b.r - b.l) / 20) waves.push([b.l / s, b.r / s]);
+      if (turns > 3 && turns > (b.r - b.l) / 20) { waves.push([b.l / s, b.r / s, b.b - b.t > 10.5]); b.wave = true; }   // tall waves: wide vibrato
     }
     const letterT = t => { // alone, a bar on top and one leg in the middle
       const wd = t.r - t.l, ht = t.b - t.t; if (wd < 6 || wd > 14 || ht < 7 || ht > 15 || tokens.some(o => o !== t && o.t < t.b && o.b > t.t && (o.l > t.l ? o.l - t.r : t.l - o.r) < 10)) return false;
@@ -326,11 +376,21 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
     for (const b of boxes.filter(b => b.b - b.t >= 5 && b.b - b.t < 22 && b.r - b.l < 40).sort((p, q) => p.l - q.l)) {
       const t = tokens.find(t => b.l - t.r <= 5 && b.t < t.b && b.b > t.t); if (t) { t.r = Math.max(t.r, b.r); t.t = Math.min(t.t, b.t); t.b = Math.max(t.b, b.b); } else tokens.push({ ...b });
     }
+    // the whammy bar: a thin line of straight pieces high over the staff, deeper for a bigger dive. Given as [x, depth] all along it
+    const whammy = () => { for (const b of boxes) {
+      if (b.wave || b.r - b.l < 14 || b.b > TOP - 2 * G || !depths.some(d => d.x > b.l - 16 && d.x < b.r + 16 && b.b > d.y - 22 && b.t < d.y + 14)) continue;
+      const line = []; let ok = true; for (let x = b.l; x <= b.r && ok; x++) { let t = -1, e = -1, n = 0; for (let y = b.t; y <= b.b; y++) if (seen[y * W + x] === b.id) { if (t < 0) t = y; e = y; n++; } if (n && (e - t > 9 || n < (e - t + 1) * .7)) ok = false; if (n) { let q = 0, m = 0; for (let y = t; y <= e; y++) { const v = z[y * W + x]; q += v * y; m += v; } line.push([x, q / m]); } }
+      if (!ok || line.length < 10) continue;
+      for (const dir of [-1, 1]) for (let grew = true; grew;) { grew = false; const [x, y] = dir > 0 ? line.at(-1) : line[0];   // dashes hold it where it is
+        const o = boxes.find(o => o !== b && o.b - o.t < 4 && o.r - o.l > 2 && o.r - o.l < 16 && Math.abs((o.t + o.b) / 2 - y) < 2.5 && (dir > 0 ? o.l - x : x - o.r) > 0 && (dir > 0 ? o.l - x : x - o.r) < 10);
+        if (o) { if (dir > 0) for (let q = x + 1; q <= o.r; q++) line.push([q, y]); else for (let q = x - 1; q >= o.l; q--) line.unshift([q, y]); grew = true; } }
+      dives.push(line.map(([x, y]) => [x / s, y]));
+    } };
     const amounts = [], words = [], used = [], minus = t => boxes.some(b => b.b - b.t < 4 && b.r - b.l > 1 && b.r - b.l < 10 && t.l - b.r > -1 && t.l - b.r < 6 && b.t > t.t + 1 && b.b < t.b - 1);   // -2: the whammy bar, not a bend
     for (const t of tokens) {
       if (t.b > TOP - 14 && bars.some(x => Math.abs(x - (t.l + t.r) / 2) < 14)) continue;   // a bar number
       if (letterT(t)) { const q = beats.reduce((p, c) => !p || Math.abs(c.x - (t.l + t.r) / 2) < Math.abs(p.x - (t.l + t.r) / 2) ? c : p, null); if (q && Math.abs(q.x - (t.l + t.r) / 2) < 7) { q.tap = true; used.push(t); continue; } }
-      if (minus(t)) { used.push(t); continue; }
+      if (minus(t)) { used.push(t); const c = t.r - t.l < 13 ? look((t.l + t.r) / 2, Math.round((t.t + t.b) / 2), [-2, 0, 2]) : null; depths.push({ x: (t.l + t.r) / 2, y: t.b, n: c && c.sure > .9 && c.k > 0 && c.k < 13 ? c.k : null, part: t.r - t.l > 14 }); continue; }
       const beside = tokens.some(o => o !== t && o.t < t.b && o.b > t.t && (o.l > t.l ? o.l - t.r : t.l - o.r) < 10), wide = t.r - t.l, cy = Math.round((t.t + t.b) / 2), spots = wide <= 42 ? [(t.l + t.r) / 2] : wide <= 60 ? [t.l + 15, t.r - 15] : []; let got = false;
       const seen = spots.map(cx => look(cx, cy, [-2, 0, 2], mr));
       if (seen.length > 1 && !seen.every(c => c.sure > .9 && AMOUNT[c.k])) continue;   // two amounts side by side, or a word
@@ -340,6 +400,7 @@ export function readTab(g, w, h, { y0, gap }, { model: nr, marks: mr, times: tr,
         else if (AMOUNT[c.k] && tipOf(cx, t.b)) { got = true; amounts.push({ x: cx, b: t.b, n: AMOUNT[c.k] }); } }
       if (got) used.push(t);
     }
+    whammy(); for (const d of depths) d.x /= s;
     // what is left over in a row makes words: section names, tempo
     const rows = [], inside = (b, t) => b.l >= t.l - 1 && b.r <= t.r + 1 && b.t >= t.t - 1 && b.b <= t.b + 1;
     for (const b of boxes.filter(b => b.b - b.t >= 7 && b.b - b.t < 32 && (b.r - b.l < 40 || b.r - b.l < 160 && b.b < TOP - 2 * G) &&   // letters can touch

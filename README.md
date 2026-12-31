@@ -8,6 +8,9 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Fret numbers, chords and muted notes (X), six strings
 - Note lengths from stems, beams, flags and dots, plus triplets and other tuplets
 - Bends (with releases and pre-bends), slides (between notes, into and out of a note), hammer-ons and pull-offs
+- Two or more guitars shown at once (harmonies): each becomes its own track. The video can switch between one tab and two
+- Whammy bar dives, with how deep they go
+- The tempo: as printed in the video, or measured from the moving playback line
 - Rests, palm muting, vibrato, two-hand tapping (T) and tremolo picking
 - Held notes, such as a (7) after a 7, and ghost notes
 - Chord names and other words, and "tune down" a half or whole step
@@ -16,9 +19,10 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Tabs that scroll sideways or jump a screen at a time
 
 ## What it doesn't do yet
-- Grace notes, harmonics, whammy bar and dotted rests
+- Grace notes and harmonics
 - Repeats, and tunings other than standard or down a half or whole step
-- The starting tempo and beats per bar, when the video doesn't show them (you type them in)
+- Beats per bar, when the video doesn't show a time signature (you type it in)
+- The tempo, when it's neither printed nor shown by a moving line (you type it in)
 - Tabs that show only numbers, or whose note stems are short
 - Light-on-dark tabs, and basses or 7-string guitars
 
@@ -37,7 +41,7 @@ To update, run `git pull` in the folder (or replace it with a new ZIP), click th
 ## Use it
 1. Open a YouTube video, let any ads finish, and set the quality to **1080p**.
 2. Click **Read tab** at the bottom right, or click the extension's toolbar icon, then **Read tab from this video**.
-3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Set the tempo, then click **Read the tab**. It skips through the video by itself, and can take a little longer than the video takes to play.
+3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Leave Tempo empty to have it worked out, or type it in. Then click **Read the tab**. It skips through the video by itself, and can take longer than the video takes to play.
 4. Under **Save the tab**, click **Guitar Pro file (.gp)**, which goes to your Downloads folder, or **PDF**. If a file with that name is already there, you can overwrite it or type a new name.
 
 **To turn it off,** click the extension's toolbar icon and flip the switch. The Read tab button stays hidden until you turn it back on.

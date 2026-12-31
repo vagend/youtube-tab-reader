@@ -37,4 +37,15 @@
 - node test/switch.cjs VIDEO: the on/off switch in the toolbar menu
 - node test/file.cjs VIDEO OUT.gp SHOT.png: a downloaded video, from the toolbar menu to a saved .gp
 - node test/times.cjs FOLDER, then node test/frames.mjs FOLDER: a drawn tab with 19 time signatures
+- node test/duo.cjs FOLDER 37, then node test/duo-read.mjs FOLDER: a drawn tab for two guitars, scored
+- node test/film.mjs VIDEO START SECONDS: part of a video through the real worker, no browser (no words or bar numbers)
+- node test/long.cjs VIDEO OUT.gp SHOT.png: a whole long video through the extension's page (extension.cjs can't take big files)
+- node test/tempo.mjs VIDEO SECONDS [START]: tempo from the playback line only
 - node test/dump.mjs FILE.gp: print a .gp as text
+
+## Layouts, guitars and tempo
+- worker.js finds the staffs again whenever the known ones are gone, so a video can switch between one tab and two. Each stretch is a Score (assemble.js); finish() joins them by the printed bar numbers, else by equal notes. A stretch that fits neither is left out: endings often show other songs.
+- Staffs are separate guitars only when their bar lines stand over each other.
+- pages.js: several workers read pages at once; worker.js joins them in order.
+- Tempo: typed, else printed, else tempos() from the playback line.
+- alphaTex: put \tuning arguments in parentheses, or a rest right after is taken as one of them.
