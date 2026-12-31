@@ -1,13 +1,13 @@
 // Scores the reader on real screenshots kept in private/ (not in the repository) against private/answers.json.
 import fs from 'fs'; import { execFileSync } from 'child_process';
 import * as R from '../web/reader.js';
-const D = new URL('../private/', import.meta.url).pathname, M = new URL('../web/', import.meta.url).pathname;
-const buf = fs.readFileSync(M + 'model.bin'), nr = new R.NumberReader(JSON.parse(fs.readFileSync(M + 'model.json')), buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+const D = new URL('../private/', import.meta.url).pathname;
+import { nets } from './nets.mjs';
 const ans = JSON.parse(fs.readFileSync(D + 'answers.json')); let sum = [0, 0, 0, 0, 0];
 for (const [f, a] of Object.entries(ans)) {
   const size = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', D + f]).toString().trim().split(',').map(Number);
   const g = Float32Array.from(execFileSync('ffmpeg', ['-v', 'error', '-i', D + f, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1e9 }));
-  const t0 = Date.now(), st = R.findStrings(R.lineProfile(g, ...size)), t1 = Date.now(), r = R.readTab(g, ...size, st, nr);
+  const t0 = Date.now(), st = R.findStrings(R.lineProfile(g, ...size)), t1 = Date.now(), r = R.readTab(g, ...size, st, nets);
   const got = r.beats.flatMap(b => b.notes.map(n => ({ ...n, used: false }))), bad = []; let ok = 0, n = 0;
   a.frets.forEach((s, i) => s.forEach(([v, x]) => { n++; const c = got.filter(q => !q.used && q.string === i + 1 && Math.abs(q.x - x) < 10)[0];
     if (!c) bad.push(`${v}@${x} missed`); else { c.used = true; String(c.fret) === v ? ok++ : bad.push(`${v}@${x} read ${c.fret}`); } }));

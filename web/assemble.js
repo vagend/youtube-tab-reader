@@ -3,7 +3,7 @@ const same = (a, b) => a.length === b.length && a.every((n, i) => n.string === b
 const NEAR = 5, most = a => a.map((v, i) => [a.filter(q => q === v).length, -i, v]).sort((p, q) => q[0] - p[0] || q[1] - p[1])[0][2];
 
 export class Assembler {
-  constructor() { this.beats = []; this.bars = []; this.tuplets = []; this.words = []; this.times = []; this.at = 0; this.end = 0; this.jumps = 0; this.reads = 0; this.looks = []; }
+  constructor() { this.beats = []; this.bars = []; this.tuplets = []; this.words = []; this.times = []; this.waves = []; this.letters = 0; this.at = 0; this.end = 0; this.jumps = 0; this.reads = 0; this.looks = []; }
   // shift: where this frame's left edge sits on the long tab
   place(r, w) {
     if (!this.beats.length) return 0;
@@ -29,13 +29,14 @@ export class Assembler {
       const x = b.x + k, mid = Math.min(b.x, w - b.x);
       let m = this.beats.find(a => Math.abs(a.x - x) <= NEAR);
       if (!m) { m = { x, seen: [], mid: -1 }; this.beats.push(m); }
-      m.seen.push(b.notes); (m.links ??= []).push(b.link || ''); if (mid > m.mid) Object.assign(m, { mid, beams: b.beams, joined: b.joined, whole: b.whole, dot: b.dot, long: b.long });
+      m.seen.push(b.notes); (m.links ??= []).push(b.link || ''); (m.drawn ??= []).push(b.slide ? 'sl' : b.slur ? 'h' : ''); (m.rests ??= []).push(b.rest || 0); if (b.link === 'H' || b.link === 'P') this.letters++; if (mid > m.mid) Object.assign(m, { mid, beams: b.beams, joined: b.joined, whole: b.whole, dot: b.dot, long: b.long });
     }
     for (const q of r.bars) { if (q < 5 || q > w - 5) continue; const o = this.bars.find(a => Math.abs(a.x - q - k) <= 12); if (!o) this.bars.push({ x: q + k, hits: 1, at: this.reads }); else if (o.at !== this.reads) { o.hits++; o.at = this.reads; } }
     this.looks.push([k + edge + 6, k + w - edge - 6]);
     for (const [l, q] of r.tuplets) if (l > 6 && q < w - 6 && !this.tuplets.some(t => Math.abs(t[0] - l - k) < 12)) this.tuplets.push([l + k, q + k]);
     for (const t of r.times || []) if (t.x > edge + 6 && t.x < w - edge - 6) { const o = this.times.find(a => Math.abs(a.x - t.x - k) < 16); if (o) o.seen.push(`${t.n} ${t.d}`); else this.times.push({ x: t.x + k, seen: [`${t.n} ${t.d}`] }); }
-    for (const t of r.words) if (t.x > 4 && t.x + t.w < w - 4 && !this.words.some(o => Math.abs(o.x - t.x - k) < 24 && Math.abs(o.y - t.y) < 8)) this.words.push({ ...t, x: t.x + k });
+    for (const t of r.words) if (t.x > 4 && t.x + t.w < w - 4) { const o = this.words.find(o => Math.abs(o.x - t.x - k) < 24 && Math.abs(o.y - t.y) < 8); if (o) o.end = Math.max(o.end, t.end + k); else this.words.push({ ...t, x: t.x + k, end: t.end + k }); }
+    for (const [l, q] of r.waves || []) { const o = this.waves.find(o => o[0] < q + k && o[1] > l + k); if (o) { o[0] = Math.min(o[0], l + k); o[1] = Math.max(o[1], q + k); } else this.waves.push([l + k, q + k]); }
     this.beats.sort((a, b) => a.x - b.x); this.bars.sort((a, b) => a.x - b.x);
     this.end = Math.max(this.end, k + w);
   }
@@ -45,13 +46,15 @@ export class Assembler {
       for (const f of b.seen) for (const n of f) if (n.string === s) { v.set(n.fret, (v.get(n.fret) || 0) + n.sure); any++; }
       if (any * 2 > b.seen.length) { const [fret, w] = [...v].sort((a, c) => c[1] - a[1])[0]; 
         const bends = b.seen.flatMap(f => f.filter(n => n.string === s && n.bend).map(n => JSON.stringify(n.bend)));
-        out.push({ string: s, fret, sure: w / b.seen.length, bend: bends.length * 3 >= b.seen.length ? JSON.parse(most(bends)) : null }); } }
+        const way = d => most(b.seen.flatMap(f => f.filter(n => n.string === s).map(n => n[d] || 0)));
+        out.push({ string: s, fret, in: way('in'), out: way('out'), vibrato: this.waves.some(([l, r]) => b.x > l - 10 && b.x < r - 8), sure: w / b.seen.length, bend: bends.length * 3 >= b.seen.length ? JSON.parse(most(bends)) : null }); } }
     return out;
   }
   // Bars of {beats, length in quarter notes, words}; full: bar line on both sides.
   result() {
     // what shows up in only a few of the looks at its spot is not part of the tab (the playback line, mostly)
-    const real = (n, a, need = 2) => n * need > this.looks.filter(([l, r]) => a.x > l && a.x < r).length, cuts = [-Infinity, ...this.bars.filter(a => real(a.hits, a)).map(a => a.x), Infinity], out = [], all = this.beats.filter(b => real(b.seen.length, b, b.seen.some(n => n.length) ? 3 : 2)).map(b => ({ x: b.x, notes: this.vote(b), dur: b.whole ? 1 : b.beams ? 4 << b.beams : b.long ? 4 : 2, dot: b.dot, link: most(b.links) }));
+    const letters = this.letters * 15 > this.beats.reduce((a, b) => a + b.seen.length, 0);          // this video writes H, P and sl; otherwise go by the slurs and strokes
+    const real = (n, a, need = 2) => n * need > this.looks.filter(([l, r]) => a.x > l && a.x < r).length, cuts = [-Infinity, ...this.bars.filter(a => real(a.hits, a)).map(a => a.x), Infinity], out = [], all = this.beats.filter(b => real(b.seen.length, b, b.seen.some(n => n.length) ? 3 : 2)).map(b => ({ x: b.x, notes: this.vote(b), rest: most(b.rests), dur: most(b.rests) ? most(b.rests) : b.whole ? 1 : b.beams ? 4 << b.beams : b.long ? 4 : 2, dot: b.dot, link: letters ? most(b.links) : most(b.drawn) }));
     // the notes inside a bracket say what kind of tuplet it is: count them in units of the shortest
     for (const [l, r] of this.tuplets) {
       const g = all.filter(b => b.x > l - 8 && b.x < r + 8), top = Math.max(...g.map(b => b.dur)), n = Math.round(g.reduce((a, b) => a + top / b.dur * (b.dot ? 1.5 : 1), 0));
@@ -67,29 +70,41 @@ export class Assembler {
   }
 }
 
-export function toTex(bars, { title = 'Tab from video', tempo = 120, beatsPerBar = 4 } = {}) {
+const TUNING = ['', '\\tuning Eb4 Bb3 Gb3 Db3 Ab2 Eb2\n', '\\tuning D4 A3 F3 C3 G2 D2\n'];
+export function toTex(bars, { title = 'Tab from video', tempo = 120, beatsPerBar = 4, tuning = 0 } = {}) {
   let last = [];
   const beat = b => {
     let n; if (b.notes.length) { last = b.notes; n = b.notes.map(n => {
       const f = [], d = n.bend; if (d) f.push(`b (${d.pre ? d.up : 0} ${d.up}${d.back === null ? '' : ' ' + d.back})`);
+      if (n.in) f.push(n.in > 0 ? 'sib' : 'sia'); if (n.out && !b.link) f.push(n.out > 0 ? 'sou' : 'sod'); if (n.vibrato) f.push('v'); if (b.mute) f.push('pm');
       if (b.link) f.push(b.link === 'sl' ? 'sl' : 'h');
       return `${n.fret === 'X' ? 'x' : n.fret}.${n.string}${f.length ? `{${f.join(' ')}}` : ''}`; }); }
+    else if (b.rest) n = [];
     else n = last.map(n => `-.${n.string}`);                    // a stem with no number holds the note before it
-    const fx = [b.dot && 'd', b.tuplet && `tu ${b.tuplet}`].filter(Boolean).join(' ');
+    const fx = [b.dot && 'd', b.tuplet && `tu ${b.tuplet}`, b.text && `txt "${b.text}"`].filter(Boolean).join(' ');
     return `${n.length ? `(${n.join(' ')})` : 'r'}.${b.dur}${fx ? ` {${fx}}` : ''}`;
   };
-  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n\\ts ${beatsPerBar} 4\n` + bars.map(b => (b.time ? `\\ts ${b.time.join(' ')} ` : '') + (b.section ? `\\section "${b.section}" ` : '') + (b.tempo ? `\\tempo ${b.tempo} ` : '') + (b.beats.map(beat).join(' ') || 'r.1')).join(' |\n');
+  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n${TUNING[tuning]}\\ts ${beatsPerBar} 4\n` + bars.map(b => (b.time ? `\\ts ${b.time.join(' ')} ` : '') + (b.section ? `\\section "${b.section}" ` : '') + (b.tempo ? `\\tempo ${b.tempo} ` : '') + (b.beats.map(beat).join(' ') || 'r.1')).join(' |\n');
 }
 
 // texts: what the words over the staff say, in the order of A.words
 export function finish(A, o) {
   (o.texts || []).forEach((t, i) => { if (A.words[i]) A.words[i].text = t; });
   const bars = A.result(); let count = 0;
+  let tuning = 0; const all = bars.flatMap(b => b.beats);
   for (const b of bars) for (const t of b.words) {
-    const n = /=\s*(\d{2,3})\b/.exec(t.text || '') || /^[^A-Za-z\d]{0,4}(\d{2,3})$/.exec((t.text || '').trim()), name = (t.text || '').replace(/[^\w .,'&()+-]/g, '').trim();
-    if (n && +n[1] >= 30 && +n[1] <= 400) { b.tempo = +n[1]; count++; } else if (/[A-Za-z]{3}/.test(name) && !b.section) { b.section = name; count++; }
+    const text = (t.text || '').trim(), n = /=\s*(\d{2,3})\b/.exec(text) || /^[^A-Za-z\d]{0,4}(\d{2,3})$/.exec(text), name = text.replace(/[^\w .,'&()+#\/-]/g, '').trim().replace(/^([A-G][#b]?)S$/, '$15').replace(/^N\W?C\W?$/, 'N.C.');
+    const down = /tun|down|step/i.test(name) && /(1\/2|half|full|whole|1)\s*step/i.exec(name);
+    if (n && +n[1] >= 30 && +n[1] <= 400) b.tempo = +n[1];
+    else if (/^P\W{0,2}M\b/.test(name)) { for (const q of all) if (q.x > t.x - 12 && q.x < t.end + 6) q.mute = true; }
+    else if (/^(solo|intro|verse|pre|chorus|bridge|outro|interlude|riff|break|main|theme|part|lick|section|ending|fill|exercise|example)\b/i.test(name)) b.section ||= name;
+    else if (/^(N\W?C\W?|[A-G][#b]?(m|maj|min|sus|dim|aug|add|\d|\+|[#b]\d|\(|\)|\/[A-G][#b]?)*)$/.test(name) || /[A-Za-z]{3}/.test(name) && !/^full$/i.test(name)) {
+      if (down && /down|flat|lower/i.test(name)) tuning = /1\/2|half/i.test(down[1]) ? 1 : 2;
+      const q = b.beats.reduce((p, c) => !p || Math.abs(c.x - t.x - t.w / 2) < Math.abs(p.x - t.x - t.w / 2) ? c : p, null); if (!q) continue; q.text = q.text ? q.text + '  ' + name : name;
+    } else continue;
+    count++;
   }
-  let need = o.beatsPerBar || 4; for (const b of bars) { if (b.time) need = b.time[0] * 4 / b.time[1]; b.need = need; }   // a signature counts until the next one
-  return { stems: bars.some(b => b.beats.some(t => t.dur > 1)), tex: bars.some(b => b.beats.length) ? toTex(bars, o) : '', jumps: A.jumps, texts: count,
+  let need = o.beatsPerBar || 4; for (const b of bars) { if (b.time) need = b.time[0] * 4 / b.time[1]; b.need = need; if (b.beats.length === 1 && b.beats[0].rest === 1) b.length = need; }   // a signature counts until the next one
+  return { stems: bars.some(b => b.beats.some(t => t.dur > 1)), tex: bars.some(b => b.beats.length) ? toTex(bars, { ...o, tuning }) : '', jumps: A.jumps, texts: count, tuning,
     bars: bars.map(b => ({ n: b.beats.length, length: b.length, full: b.full, need: b.need, time: b.time, section: b.section, tempo: b.tempo, unsure: b.beats.some(t => t.notes.some(n => n.sure < .8)) })) };
 }

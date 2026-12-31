@@ -1,10 +1,10 @@
 """Trains the number reader (web/model.*) , the marks reader (web/marks.*) or the time signature reader (web/times.*).
-Usage: python train.py [synth|marks|times] [samples] [seconds]"""
+Usage: python train.py [synth|marks|times|rests] [samples] [seconds]"""
 import sys,time,json,os,numpy as np,cv2,importlib
 from multiprocessing import get_context
 def init():cv2.setNumThreads(1)
 def main(which='synth',N=120000,secs=240):
-    N=int(N);secs=int(secs);synth=importlib.import_module(which);name={'synth':'model','marks':'marks','times':'times'}[which]
+    N=int(N);secs=int(secs);synth=importlib.import_module(which);name='model' if which=='synth' else which
     t=time.time()
     with get_context('spawn').Pool(os.cpu_count(),init) as p:D=p.map(synth.one,range(N),500)
     X=np.array([d[0] for d in D]).reshape(-1,26,42,1);Y=np.array([d[1] for d in D]);C=int(Y.max())+1;print('samples',N,'in',round(time.time()-t),'s',flush=True)

@@ -72,7 +72,7 @@ async function words() {
       const a = document.createElement('canvas'), k = 4, b = document.createElement('canvas'), d = new ImageData(t.w, t.h); a.width = t.w; a.height = t.h;
       t.px.forEach((v, i) => { d.data.set([v, v, v, 255], i * 4); }); a.getContext('2d').putImageData(d, 0, 0);
       b.width = t.w * k + 40; b.height = t.h * k + 40; const x = b.getContext('2d'); x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, b.width, b.height); x.imageSmoothingQuality = 'high'; x.drawImage(a, 20, 20, t.w * k, t.h * k);
-      const { data } = await ocr.recognize(b); if (window.logText) console.error('text', data.confidence, data.text.trim()); out.push(data.confidence > 55 ? data.text.trim() : '');
+      const { data } = await ocr.recognize(b); if (window.logText || location.hash === '#log') console.error('text', data.confidence, data.text.trim()); out.push(data.confidence > 55 ? data.text.trim() : '');
     }
   } catch (e) { console.error('Reading text failed', e); }
   return out;

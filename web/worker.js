@@ -1,6 +1,6 @@
-import { NumberReader, findStrings, readTab, toGray } from './reader.js';
+import { loadNets, findStrings, readTab, toGray } from './reader.js';
 import { Assembler, finish } from './assemble.js';
-const net = n => Promise.all([fetch(n + '.json').then(r => r.json()), fetch(n + '.bin').then(r => r.arrayBuffer())]).then(a => new NumberReader(...a)), nr = net('model'), mr = net('marks'), tr = net('times');
+const nets = loadNets(n => Promise.all([fetch(n + '.json').then(r => r.json()), fetch(n + '.bin').then(r => r.arrayBuffer())]));
 import { lineProfile } from './reader.js';
 let geo, A, last, same = 0;
 const sign = (g, w) => { // where the stems are; ignores the moving cursor and highlight, which are light
@@ -20,7 +20,7 @@ const jobs = {
     const p = lineProfile(g.subarray(a * w, b * w), w, b - a), at = y => Math.max(p[Math.floor(y - a)], p[Math.ceil(y - a)]);
     const lines = [0, 1, 2, 3, 4, 5].map(i => at(geo.y0 + i * geo.gap)); if (Math.min(...lines) < geo.score * .35) return { read: false };
     const s = sign(g, w); let d = 0; if (last) for (let x = 0; x < w; x++) d += s[x] !== last[x]; same = last && d < 8 ? same + 1 : 1; last = s; if (same > 3) return { read: false };   // three looks at each page, to outvote slips
-    const r = readTab(g, w, h, geo, await nr, await mr, await tr); if (r.beats.length > 1) A.add(r, w); return { read: true };
+    const r = readTab(g, w, h, geo, await nets); if (r.beats.length > 1) A.add(r, w); return { read: true };
   },
   words() { return A.words.map(t => ({ w: t.w, h: t.h, px: t.px })); },
   result(o) { return finish(A, o); }
