@@ -1,7 +1,7 @@
 // Reads one picture of a tab: string positions, fret numbers, stems, beams, dots, tuplets and bar lines.
 // Everything after findStrings works on a copy scaled so that one string gap is G pixels.
 export const G = 20;
-const TOP = 2 * G, ROWS = 11 * G;             // the copy starts 2 gaps above string 1
+const TOP = 9 * G, ROWS = 18 * G;             // the copy starts 9 gaps above string 1
 const OW = 42, OH = 26, NONE = 26, X = 25;    // the number reader's window and special answers
 
 export function toGray(rgba, w, h) {
@@ -89,26 +89,28 @@ export class NumberReader {
   }
 }
 
-export function readTab(g, w, h, { y0, gap }, nr) {
+const AMOUNT = { 4: 4, 5: 1, 6: 2, 7: 3, 8: 5, 9: 6, 10: 8 }; // bend labels, in quarter tones
+
+export function readTab(g, w, h, { y0, gap }, nr, mr) {
   // cut out the tab, measure darkness, scale to G
-  const a = Math.max(0, Math.floor(y0 - 3 * gap)), b = Math.min(h, Math.ceil(y0 + 10 * gap)), r = Math.round(gap * .64);
+  const a = Math.max(0, Math.floor(y0 - 10 * gap)), b = Math.min(h, Math.ceil(y0 + 10 * gap)), r = Math.round(gap * .64);
   const d = darkness(g.subarray(a * w, b * w), w, b - a, r, r), s = G / gap, W = Math.round(w * s), z = new Float32Array(W * ROWS);
   for (let y = 0; y < ROWS; y++) { const fy = y0 + (y - TOP) / s - a, i = Math.floor(fy), v = fy - i; if (i < 0 || i + 1 >= b - a) continue;
     for (let x = 0; x < W; x++) { const fx = Math.min(w - 1.001, x / s), j = Math.floor(fx), u = fx - j, o = i * w + j;
       z[y * W + x] = ((d[o] * (1 - u) + d[o + 1] * u) * (1 - v) + (d[o + w] * (1 - u) + d[o + w + 1] * u) * v) / 255; } }
-  const hi = Float32Array.from(z).sort()[Math.floor(z.length * .975)], ink = (x, y) => x >= 0 && x < W && z[y * W + x] > hi * .55;
+  const hi = z.slice((TOP - 2 * G) * W).sort()[Math.floor(11 * G * W * .975)], ink = (x, y) => x >= 0 && x < W && z[y * W + x] > hi * .55;
   const S6 = TOP + 5 * G, col = (x, y1, y2, t = .55) => { let c = 0; for (let y = y1; y < y2; y++) if (z[y * W + x] > hi * t) c++; return c / (y2 - y1); };
   const runs = (x, y1, y2) => { let c = 0, on = false; if (x < 0 || x >= W) return 0; for (let y = y1; y < y2; y++) { const k = ink(x, y); if (k && !on) c++; on = k; } return c; };
 
   const window_ = (cx, cy) => {
     const win = new Float32Array(OW * OH); let m = .3;
-    for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) { const X_ = Math.round(cx) + x - OW / 2, Y = cy + y - OH / 2, v = X_ < 0 || X_ >= W ? 0 : Math.max(0, z[Y * W + X_]); win[y * OW + x] = v; if (v > m) m = v; }
+    for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) { const X_ = Math.round(cx) + x - OW / 2, Y = cy + y - OH / 2, v = X_ < 0 || X_ >= W || Y < 0 || Y >= ROWS ? 0 : Math.max(0, z[Y * W + X_]); win[y * OW + x] = v; if (v > m) m = v; }
     return win.map(v => v / m);
   };
-  const look = (cx, cy, dxs) => { // best answer near cx
+  const look = (cx, cy, dxs, net = nr) => { // best answer near cx
     let best = null;
-    for (const dx of dxs) { const p = nr.read(window_(cx + dx, cy)); let k = 0; for (let i = 1; i < NONE; i++) if (p[i] > p[k]) k = i;
-      const c = { x: cx + dx, k, sure: p[k], any: 1 - p[NONE], p }; if (!best || c.sure > best.sure) best = c; }
+    for (const dx of dxs) { const p = net.read(window_(cx + dx, cy)), none = p.length - 1; let k = 0; for (let i = 1; i < none; i++) if (p[i] > p[k]) k = i;
+      const c = { x: cx + dx, k, sure: p[k], any: 1 - p[none], p }; if (!best || c.sure > best.sure) best = c; }
     return best;
   };
 
@@ -126,8 +128,13 @@ export function readTab(g, w, h, { y0, gap }, nr) {
 
   // stems (they always reach the area under string 6)
   const beats = [];
-  for (let x = 0; x < W; x++) if (col(x, S6 + 30, S6 + 47) > .8) { let e = x; while (e < W && col(e, S6 + 30, S6 + 47) > .8) e++;
-    if (e - x < G * .4) beats.push({ x: (x + e - 1) / 2 }); x = e; }
+  // the moving playback line runs far above and below the staff; it is not part of the tab
+  const cursor = x => [-2, -1, 0, 1, 2].some(d => x + d >= 0 && x + d < W && col(x + d, TOP - 60, TOP - 22, .1) > .85 && col(x + d, S6 + 58, S6 + 84, .1) > .85);
+  const thin = test => { for (let x = 0; x < W; x++) if (test(x)) { let e = x; while (e < W && test(e)) e++;
+    const m = (x + e - 1) / 2; if (e - x < G * .4 && !cursor(Math.round(m)) && !beats.some(b => Math.abs(b.x - m) < 5)) beats.push({ x: m }); x = e; } };
+  thin(x => col(x, S6 + 7, S6 + 22, .35) > .95 && col(x, S6 + 30, S6 + 47, .35) > .8);   // most stems; looks above the beams
+  thin(x => col(x, S6 + 30, S6 + 47) > .8);                                             // short ones, for held notes
+  beats.sort((a, b) => a.x - b.x);
   for (const t of beats) {
     const x = Math.round(t.x); t.long = col(x, S6 + 19, S6 + 27, .4) > .7;
     // the number sits just above the top of the stem; other strings are only chord notes
@@ -156,16 +163,94 @@ export function readTab(g, w, h, { y0, gap }, nr) {
     }
     return false;
   }
-  // a mark centered under a beamed group makes it a tuplet; the group's size says which
-  for (let i = 0; i < beats.length; i++) if (beats[i].joined && !(i && beats[i - 1].joined)) {
-    let e = i; while (beats[e].joined) e++;
-    const n = e - i + 1, m = Math.round((beats[i].x + beats[e].x) / 2), k = { 2: 3, 3: 3, 5: 5, 6: 6, 7: 7 }[n];
-    let top = Infinity, low = 0, c = 0;
-    for (let y = S6 + 60; y < S6 + 84; y++) for (let x = m - 9; x < m + 9; x++) if (z[y * W + x] > hi * .3) { c++; top = Math.min(top, y); low = Math.max(low, y); }
-    if (k && c > 15 && low - top > 8) for (let q = i; q <= e; q++) beats[q].tuplet = k;
+  // tuplet brackets: a line under the notes with a gap for the number, starting and ending at a stem
+  const tuplets = [], near = (x, r) => beats.some(b => Math.abs(b.x - x) <= r);
+  for (let x = 0, start = -1, lastInk = -99, total = 0; x <= W + 12; x++) {
+    let on = false; if (x < W) for (let y = S6 + 60; y < S6 + 86 && !on; y++) on = z[y * W + x] > hi * .3;
+    if (on) { if (start < 0) { start = x; total = 0; } lastInk = x; total++; }
+    else if (start >= 0 && x - lastInk > 9) {
+      if (lastInk - start > 14 && total > (lastInk - start) * .5 && near(start + 1, 6) && near(lastInk - 1, 6)) tuplets.push([start / s, lastInk / s]);
+      start = -1;
+    }
   }
   // bar lines run from string 1 to string 6 and stop there
   const bars = [];
-  for (let x = 0; x < W; x++) if (col(x, TOP + 3, S6 - 3, .3) > .97 && col(x, S6 + 8, S6 + 20, .3) < .2 && col(x, TOP - 14, TOP - 5, .3) < .3) { if (!bars.length || x - bars.at(-1) > 8) bars.push(x); else bars[bars.length - 1] = x; }
-  return { beats: beats.map(t => ({ ...t, x: t.x / s })), bars: bars.map(x => x / s) };
+  for (let x = 0; x < W; x++) if (col(x, TOP + 3, S6 - 3, .3) > .97 && col(x, S6 + 8, S6 + 20, .3) < .2 && !cursor(x)) { if (!bars.length || x - bars.at(-1) > 8) bars.push(x); else bars[bars.length - 1] = x; }
+  // a bar with no stems at all can still hold a whole note
+  for (let i = 0; i + 1 < bars.length; i++) if (bars[i + 1] - bars[i] > 2 * G && !beats.some(b => b.x > bars[i] && b.x < bars[i + 1])) {
+    const found = [];
+    for (let k = 0; k < 6; k++) for (let x = bars[i] + 14; x < bars[i + 1] - 10; x += 4) if (!blank(x, TOP + k * G)) {
+      const c = look(x, TOP + k * G - 1, [-2, 0, 2]); if (c.sure < .9) continue;
+      const o = found.find(f => f.string === k + 1 && Math.abs(f.at - c.x) < 24), n = { string: k + 1, fret: c.k === X ? 'X' : c.k, at: c.x, x: c.x / s, sure: c.sure }; if (!o) found.push(n); else if (n.sure > o.sure) Object.assign(o, n);
+    }
+    for (const n of found) { const b = beats.find(b => b.whole && Math.abs(b.x - n.at) < 8); if (b) b.notes.push(n); else beats.push({ x: n.at, notes: [n], whole: true, beams: 0, joined: false, dot: false, long: false }); }
+  }
+  beats.sort((p, q) => p.x - q.x);
+  const words = mr ? above() : [];
+  return { beats: beats.map(t => ({ ...t, x: t.x / s })), bars: bars.map(x => x / s), tuplets, words };
+
+  // Everything over the staff: bends, slides, hammer-ons, pull-offs and words.
+  function above() {
+    // the tab strip ends where the background changes (often to the player's picture)
+    const level = y => { const r = g.slice(y * w, y * w + w).sort(); return r[Math.floor(w * .7)]; }, bg = level(Math.max(0, Math.round(y0 - gap * .5)));
+    let sky = Math.round(y0); while (sky > a && Math.abs(level(sky - 1) - bg) < 25) sky--;
+    const y1 = Math.max(0, Math.ceil(TOP - (y0 - sky) * s) + 3), y2 = TOP - 3, dark = (x, y) => x >= 0 && x < W && y >= y1 && y < ROWS && z[y * W + x] > hi * .3;
+    const seen = new Uint8Array(W * y2), boxes = [];
+    for (let y = y1; y < y2; y++) for (let x = 0; x < W; x++) if (!seen[y * W + x] && dark(x, y)) {
+      const b = { l: x, r: x, t: y, b: y }, todo = [[x, y]]; seen[y * W + x] = 1;
+      while (todo.length) { const [p, q] = todo.pop(); b.l = Math.min(b.l, p); b.r = Math.max(b.r, p); b.t = Math.min(b.t, q); b.b = Math.max(b.b, q);
+        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const u = p + i, v = q + j; if (u >= 0 && u < W && v >= y1 && v < y2 && !seen[v * W + u] && dark(u, v)) { seen[v * W + u] = 1; todo.push([u, v]); } } }
+      boxes.push(b);
+    }
+    const tokens = [];
+    for (const b of boxes.filter(b => b.b - b.t >= 5 && b.b - b.t < 22 && b.r - b.l < 40).sort((p, q) => p.l - q.l)) {
+      const t = tokens.find(t => b.l - t.r <= 5 && b.t < t.b && b.b > t.t); if (t) { t.r = Math.max(t.r, b.r); t.t = Math.min(t.t, b.t); t.b = Math.max(t.b, b.b); } else tokens.push({ ...b });
+    }
+    const amounts = [], words = [], used = [];
+    for (const t of tokens) {
+      if (t.b > TOP - 14 && bars.some(x => Math.abs(x - (t.l + t.r) / 2) < 14)) continue;   // a bar number
+      const wide = t.r - t.l, cy = Math.round((t.t + t.b) / 2), spots = wide <= 42 ? [(t.l + t.r) / 2] : wide <= 60 ? [t.l + 15, t.r - 15] : []; let got = false;
+      const seen = spots.map(cx => look(cx, cy, [-2, 0, 2], mr));
+      if (seen.length > 1 && !seen.every(c => c.sure > .9 && AMOUNT[c.k])) continue;   // two amounts side by side, or a word
+      for (const [i, cx] of spots.entries()) { const c = seen[i]; if (c.sure < .6) continue;
+        if (c.k < 3) { got = true; // H, P and slide marks sit between the two notes they join
+          const i = beats.findIndex(b => b.x > c.x); if (i > 0 && beats[i - 1].notes.some(n => beats[i].notes.some(m => m.string === n.string))) beats[i - 1].link = ['H', 'P', 'sl'][c.k]; }
+        else if (AMOUNT[c.k]) { got = true; amounts.push({ x: cx, b: t.b, n: AMOUNT[c.k] }); } }
+      if (got) used.push(t);
+    }
+    // what is left over in a row makes words: section names, tempo
+    const rows = [], inside = (b, t) => b.l >= t.l - 1 && b.r <= t.r + 1 && b.t >= t.t - 1 && b.b <= t.b + 1;
+    for (const b of boxes.filter(b => b.b - b.t >= 7 && b.b - b.t < 32 && (b.r - b.l < 40 || b.r - b.l < 160 && b.b < TOP - 2 * G) &&   // letters can touch
+      !used.some(t => inside(b, t)) && !(b.b > TOP - 14 && bars.some(x => Math.abs(x - (b.l + b.r) / 2) < 14))).sort((p, q) => p.l - q.l)) {
+      const t = rows.find(t => b.l - t.r <= 42 && Math.abs(b.b - t.b) < 7); if (t) { t.r = Math.max(t.r, b.r); t.t = Math.min(t.t, b.t); t.b = Math.max(t.b, b.b); t.n++; } else rows.push({ ...b, n: 1 });
+    }
+    for (const t of rows) if (t.n > 1 && t.r - t.l > 30) {
+      const p = 6, X1 = Math.max(0, (t.l - p) / s), Y1 = Math.max(0, y0 + (t.t - p - TOP) / s), X2 = Math.min(w, (t.r + p) / s), Y2 = Math.min(h, y0 + (t.b + p - TOP) / s);
+      const cw = Math.floor(X2 - X1), ch = Math.floor(Y2 - Y1), px = new Uint8Array(cw * ch); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) px[y * cw + x] = g[(Math.floor(Y1) + y) * w + Math.floor(X1) + x];
+      words.push({ x: X1, y: Y1, w: cw, h: ch, px });
+    }
+    // a bend: follow the arrow under the amount back down to its note, and forward to a release
+    const land = [];
+    for (const m of amounts) {
+      let tip = null; for (let y = m.b + 1; y < m.b + 14 && !tip; y++) for (const dx of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 8, -8, 10, -10]) if (dark(Math.round(m.x) + dx, y)) { tip = { x: Math.round(m.x) + dx, y }; break; }
+      if (!tip) continue; m.tip = tip;
+      const step = (p, moves) => { for (const [i, j] of moves) if (dark(p.x + i, p.y + j)) return { x: p.x + i, y: p.y + j }; return null; };
+      const down = [[0, 1], [-1, 1], [1, 1], [-1, 0], [0, 2], [-1, 2], [-2, 1], [-2, 0], [0, 3], [-3, 0], [-3, 1]];
+      let p = { ...tip }, deep = tip.y, n = 0; m.path = [p]; while (n++ < 260) { const q = step(p, down); if (!q) break; p = q; m.path.push(p); deep = Math.max(deep, p.y); }
+      if (deep - tip.y < G * .8) { land.push(m); continue; }                       // the arrow ends here: a release to this amount
+      m.from = p;
+      const right = [[1, 0], [1, 1], [0, 1], [1, 2], [2, 0], [2, 1], [1, -1], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [8, 0]];
+      let q = null; for (let y = tip.y - 3; y < tip.y + 7 && !q; y++) for (let x = tip.x + 6; x < tip.x + 10 && !q; x++) if (dark(x, y)) q = { x, y };
+      const y3 = q?.y; for (n = 0; q && n < 400; n++) { const r = step(q, right); if (!r) break; q = r; if (q.y - y3 > G * .8) { m.release = true; break; } }
+      m.end = q?.x;
+    }
+    for (const m of amounts) if (m.from) {
+      let note = null, close = 27;                                                  // the note the arrow comes nearest to
+      for (const b of beats) if (Math.abs(b.x - m.x) < 8 * G) for (const n of b.notes) { const y = TOP + (n.string - 1) * G; for (const q of m.path.slice(-Math.ceil(m.path.length * .4))) { const d = Math.hypot(q.x - b.x, q.y - y); if (d < close) { close = d; note = n; note.at = b.x; } } }
+      if (!note) continue;
+      const to = land.find(l => m.end && l.x > m.x && l.x < m.end + 14);
+      note.bend = { up: m.n, pre: Math.abs(note.at - m.tip.x) <= 6, back: to ? to.n : m.release ? 0 : null };
+    }
+    return words;
+  }
 }

@@ -7,12 +7,14 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 ## What it reads
 - Fret numbers, chords and muted notes (X), six strings
 - Note lengths from stems, beams, flags and dots, plus triplets and other tuplets
+- Bends (with releases and pre-bends), slides, hammer-ons and pull-offs
+- Section names and tempo changes written over the tab
 - Bar lines
 - Tabs that scroll sideways or jump a screen at a time
 
 ## What it doesn't do yet
-- Bends, slides, hammer-ons, pull-offs, vibrato and rests
-- Tempo, time signature, tuning and repeats (you type in the tempo and beats per bar)
+- Vibrato, grace notes and rests
+- Time signature, tuning and repeats (you type in the beats per bar and the starting tempo)
 - Tabs that show only numbers, with no stems
 - Light-on-dark tabs, and basses or 7-string guitars
 
@@ -31,7 +33,7 @@ To update, run `git pull` in the folder (or replace it with a new ZIP), click th
 ## Use it
 1. Open a YouTube video, let any ads finish, and set the quality to **1080p**.
 2. Click **Read tab** at the bottom right, or the extension's icon in the toolbar.
-3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Set the tempo, then click **Read the tab**. It skips through the video by itself, about as long as the video takes to play.
+3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Set the tempo, then click **Read the tab**. It skips through the video by itself, and can take a little longer than the video takes to play.
 4. Under **Save the tab**, click **Guitar Pro file (.gp)**, which goes to your Downloads folder, or **PDF**.
 
 ## Without the extension
@@ -39,3 +41,5 @@ It can also open a video file or screenshot you already have. In this folder, ru
 
 ## Credits
 [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0) draws the tab and writes the .gp file.
+
+[Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) reads the section names and tempo. It runs on your computer, inside the extension.

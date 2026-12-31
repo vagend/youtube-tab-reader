@@ -5,6 +5,7 @@ const [, , file, out, shot] = process.argv, ext = path.join(__dirname, '../web')
   const c = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'ytr-')), { channel: 'chromium', viewport: { width: 1500, height: 900 }, args: ['--disable-extensions-except=' + ext, '--load-extension=' + ext] });
   await c.route('https://www.youtube.com/**', r => r.request().url().endsWith('/clip') ? r.fulfill({ path: file, contentType: 'video/webm' }) : r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': "require-trusted-types-for 'script'" },
     body: '<title>(2) Test solo - YouTube</title><body style="background:#111"><div id="movie_player" class="html5-video-player"><video class="html5-main-video" controls muted style="width:700px"></video></div><script>fetch("/clip").then(r=>r.blob()).then(b=>document.querySelector("video").src=URL.createObjectURL(b))</script>' }));
+  await c.addInitScript(() => { window.logText = true; });
   const p = await c.newPage(); p.on('console', m => m.type() === 'error' && console.log('console:', m.text())); p.on('pageerror', e => console.log('PAGE ERROR', e.message));
   await p.goto('https://www.youtube.com/watch?v=test'); await p.waitForFunction(() => document.querySelector('video').readyState > 1); await p.click('#tab-reader-button');
   const f = p.frameLocator('iframe'); await f.locator('#go').waitFor();

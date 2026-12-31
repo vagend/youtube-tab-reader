@@ -13,12 +13,18 @@
 - app.js grabs a frame a second. worker.js finds the strings once from 12 frames together (they never move in a video), then reads each changed frame.
 - web/ is also the extension. youtube.js adds the button on youtube.com, seeks the player and passes frames to index.html?panel in a frame.
 - reader.js reads one frame. The number sits on top of its stem, so it looks only there. A small network (model.bin) names the number.
+- reader.js above() reads what is over the staff: a second network (marks.bin) names H, P, sl and bend amounts, then it follows the bend arrows to their notes. Words go to Tesseract in app.js.
+- Tuplets come only from the brackets under the notes; the number is worked out from the notes inside.
+- Each page is read three times. A bar line or empty stem must show in most reads, because the moving playback line can look like one.
 - assemble.js lines frames up by the notes they share, lets frames vote on each number, and writes alphaTex. alphaTab turns that into .gp.
-- train/ makes the network from drawn examples only (synth.py, train.py; needs numpy, opencv-python-headless, pillow, jax, optax). Real screenshots are for testing, never training.
+- train/ makes the network from drawn examples only (synth.py, marks.py, train.py; needs numpy, opencv-python-headless, pillow, jax, optax). Real screenshots are for testing, never training.
+
+- Keep alphaTab's "alphaTab.net" label visible in the drawn tab and PDF; its license header requires it.
 
 ## Tests (need Node, ffmpeg, Playwright, and the user's pictures in private/)
 - node test/shots.mjs: score against private/answers.json
 - node test/join.mjs: join the screenshots, write and re-read a .gp
 - node test/page.cjs VIDEO OUT.gp SHOT.png: run the real page
 - node test/extension.cjs VIDEO OUT.gp SHOT.png: run the extension on a stand-in youtube.com page
+- node test/frames.mjs FOLDER: read a folder of frames without a browser
 - node test/dump.mjs FILE.gp: print a .gp as text

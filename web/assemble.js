@@ -1,9 +1,9 @@
 // Joins what was read from many frames into one long tab, and turns that into alphaTex.
 const same = (a, b) => a.length === b.length && a.every((n, i) => n.string === b[i].string && n.fret === b[i].fret);
-const NEAR = 5;
+const NEAR = 5, most = a => a.map((v, i) => [a.filter(q => q === v).length, -i, v]).sort((p, q) => q[0] - p[0] || q[1] - p[1])[0][2];
 
 export class Assembler {
-  constructor() { this.beats = []; this.bars = []; this.at = 0; this.end = 0; this.jumps = 0; }
+  constructor() { this.beats = []; this.bars = []; this.tuplets = []; this.words = []; this.at = 0; this.end = 0; this.jumps = 0; this.reads = 0; }
   // shift: where this frame's left edge sits on the long tab
   place(r, w) {
     if (!this.beats.length) return 0;
@@ -23,37 +23,43 @@ export class Assembler {
   add(r, w) {
     let k = this.place(r, w);
     if (k === null) { k = this.end + 40; this.jumps++; }        // nothing in common with what came before: a new page
-    this.at = k; const edge = 26;
+    this.at = k; this.reads++; const edge = 26;
     for (const b of r.beats) {
       if (b.x < edge || b.x > w - edge) continue;               // may be cut off; another frame shows it whole
       const x = b.x + k, mid = Math.min(b.x, w - b.x);
       let m = this.beats.find(a => Math.abs(a.x - x) <= NEAR);
       if (!m) { m = { x, seen: [], mid: -1 }; this.beats.push(m); }
-      m.seen.push(b.notes); if (mid > m.mid) Object.assign(m, { mid, beams: b.beams, joined: b.joined, dot: b.dot, tuplet: b.tuplet, long: b.long });
+      m.seen.push(b.notes); (m.links ??= []).push(b.link || ''); if (mid > m.mid) Object.assign(m, { mid, beams: b.beams, joined: b.joined, whole: b.whole, dot: b.dot, long: b.long });
     }
-    for (const q of r.bars) if (q > 4 && q < w - 4 && !this.bars.some(a => Math.abs(a - q - k) <= 12)) this.bars.push(q + k);
-    this.beats.sort((a, b) => a.x - b.x); this.bars.sort((a, b) => a - b);
+    for (const q of r.bars) { if (q < 5 || q > w - 5) continue; const o = this.bars.find(a => Math.abs(a.x - q - k) <= 12); if (!o) this.bars.push({ x: q + k, hits: 1, at: this.reads }); else if (o.at !== this.reads) { o.hits++; o.at = this.reads; } }
+    // how often each thing could have been seen; what shows up only now and then is not part of the tab
+    for (const a of [...this.beats, ...this.bars]) if (a.x - k > edge + 6 && a.x - k < w - edge - 6) a.chances = (a.chances || 0) + 1;
+    for (const [l, q] of r.tuplets) if (l > 6 && q < w - 6 && !this.tuplets.some(t => Math.abs(t[0] - l - k) < 12)) this.tuplets.push([l + k, q + k]);
+    for (const t of r.words) if (t.x > 4 && t.x + t.w < w - 4 && !this.words.some(o => Math.abs(o.x - t.x - k) < 24 && Math.abs(o.y - t.y) < 8)) this.words.push({ ...t, x: t.x + k });
+    this.beats.sort((a, b) => a.x - b.x); this.bars.sort((a, b) => a.x - b.x);
     this.end = Math.max(this.end, k + w);
   }
   vote(b) {
     const out = [];
     for (let s = 1; s <= 6; s++) { const v = new Map(); let any = 0;
       for (const f of b.seen) for (const n of f) if (n.string === s) { v.set(n.fret, (v.get(n.fret) || 0) + n.sure); any++; }
-      if (any * 2 > b.seen.length) { const [fret, w] = [...v].sort((a, c) => c[1] - a[1])[0]; out.push({ string: s, fret, sure: w / b.seen.length }); } }
+      if (any * 2 > b.seen.length) { const [fret, w] = [...v].sort((a, c) => c[1] - a[1])[0]; 
+        const bends = b.seen.flatMap(f => f.filter(n => n.string === s && n.bend).map(n => JSON.stringify(n.bend)));
+        out.push({ string: s, fret, sure: w / b.seen.length, bend: bends.length * 3 >= b.seen.length ? JSON.parse(most(bends)) : null }); } }
     return out;
   }
-  // Bars of {notes, dur, dot, tuplet, tie}; full: bar line on both sides; length in quarter notes.
+  // Bars of {beats, length in quarter notes, words}; full: bar line on both sides.
   result() {
-    const cuts = [-Infinity, ...this.bars, Infinity], out = [];
+    const real = (n, a, need = 2) => n * need > (a.chances || 0), cuts = [-Infinity, ...this.bars.filter(a => real(a.hits, a)).map(a => a.x), Infinity], out = [], all = this.beats.filter(b => real(b.seen.length, b, b.seen.some(n => n.length) ? 3 : 2)).map(b => ({ x: b.x, notes: this.vote(b), dur: b.whole ? 1 : b.beams ? 4 << b.beams : b.long ? 4 : 2, dot: b.dot, link: most(b.links) }));
+    // the notes inside a bracket say what kind of tuplet it is: count them in units of the shortest
+    for (const [l, r] of this.tuplets) {
+      const g = all.filter(b => b.x > l - 8 && b.x < r + 8), top = Math.max(...g.map(b => b.dur)), n = Math.round(g.reduce((a, b) => a + top / b.dur * (b.dot ? 1.5 : 1), 0));
+      if (g.length > 1 && [3, 5, 6, 7, 9, 10, 11, 12, 13].includes(n)) for (const b of g) b.tuplet = n;
+    }
     for (let i = 0; i + 1 < cuts.length; i++) {
-      const beats = this.beats.filter(b => b.x > cuts[i] && b.x <= cuts[i + 1]).map(b => {
-        const notes = this.vote(b), dur = b.beams ? 4 << b.beams : b.long ? 4 : 2;
-        return { notes, dur, dot: b.dot, tuplet: b.tuplet, x: b.x };
-      });
-      const inside = i > 0 && i + 2 < cuts.length;
-      if (!beats.length) { if (inside && cuts[i + 1] - cuts[i] > 40) out.push({ beats: [], length: 0, full: true }); continue; }   // keep it, so later bars keep their numbers
-      const length = beats.reduce((a, b) => a + 4 / b.dur * (b.dot ? 1.5 : 1) * (b.tuplet ? [0, 0, 0, 2 / 3, 0, 4 / 5, 4 / 6, 4 / 7][b.tuplet] : 1), 0);
-      out.push({ beats, length, full: i > 0 && i + 2 < cuts.length });
+      const beats = all.filter(b => b.x > cuts[i] && b.x <= cuts[i + 1]), full = i > 0 && i + 2 < cuts.length, words = this.words.filter(t => t.x + 20 > cuts[i] && t.x + 20 <= cuts[i + 1]);
+      if (!beats.length) { if (full && cuts[i + 1] - cuts[i] > 40) out.push({ beats, length: 0, full, words }); continue; }   // keep it, so later bars keep their numbers
+      out.push({ beats, full, words, length: beats.reduce((a, b) => a + 4 / b.dur * (b.dot ? 1.5 : 1) * (b.tuplet ? (b.tuplet < 5 ? 2 : b.tuplet < 9 ? 4 : 8) / b.tuplet : 1), 0) });
     }
     return out;
   }
@@ -62,10 +68,25 @@ export class Assembler {
 export function toTex(bars, { title = 'Tab from video', tempo = 120, beatsPerBar = 4 } = {}) {
   let last = [];
   const beat = b => {
-    let n; if (b.notes.length) { last = b.notes; n = b.notes.map(n => `${n.fret === 'X' ? 'x' : n.fret}.${n.string}`); }
+    let n; if (b.notes.length) { last = b.notes; n = b.notes.map(n => {
+      const f = [], d = n.bend; if (d) f.push(`b (${d.pre ? d.up : 0} ${d.up}${d.back === null ? '' : ' ' + d.back})`);
+      if (b.link) f.push(b.link === 'sl' ? 'sl' : 'h');
+      return `${n.fret === 'X' ? 'x' : n.fret}.${n.string}${f.length ? `{${f.join(' ')}}` : ''}`; }); }
     else n = last.map(n => `-.${n.string}`);                    // a stem with no number holds the note before it
     const fx = [b.dot && 'd', b.tuplet && `tu ${b.tuplet}`].filter(Boolean).join(' ');
     return `${n.length ? `(${n.join(' ')})` : 'r'}.${b.dur}${fx ? ` {${fx}}` : ''}`;
   };
-  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n\\ts ${beatsPerBar} 4\n` + bars.map(b => b.beats.map(beat).join(' ') || 'r.1').join(' |\n');
+  return `\\title "${title.replace(/["\\]/g, '')}"\n\\tempo ${tempo}\n.\n\\ts ${beatsPerBar} 4\n` + bars.map(b => (b.section ? `\\section "${b.section}" ` : '') + (b.tempo ? `\\tempo ${b.tempo} ` : '') + (b.beats.map(beat).join(' ') || 'r.1')).join(' |\n');
+}
+
+// texts: what the words over the staff say, in the order of A.words
+export function finish(A, o) {
+  (o.texts || []).forEach((t, i) => { if (A.words[i]) A.words[i].text = t; });
+  const bars = A.result(); let count = 0;
+  for (const b of bars) for (const t of b.words) {
+    const n = /=\s*(\d{2,3})\b/.exec(t.text || '') || /^[^A-Za-z\d]{0,4}(\d{2,3})$/.exec((t.text || '').trim()), name = (t.text || '').replace(/[^\w .,'&()+-]/g, '').trim();
+    if (n && +n[1] >= 30 && +n[1] <= 400) { b.tempo = +n[1]; count++; } else if (/[A-Za-z]{3}/.test(name) && !b.section) { b.section = name; count++; }
+  }
+  return { tex: bars.some(b => b.beats.length) ? toTex(bars, o) : '', jumps: A.jumps, texts: count,
+    bars: bars.map(b => ({ n: b.beats.length, length: b.length, full: b.full, section: b.section, tempo: b.tempo, unsure: b.beats.some(t => t.notes.some(n => n.sure < .8)) })) };
 }

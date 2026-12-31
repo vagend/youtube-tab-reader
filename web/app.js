@@ -45,12 +45,30 @@ $('go').onclick = async () => {
       say(`Reading the tab: at ${clock(times[i])}, stopping at ${clock(b)}`); $('bar').value = i / times.length;
       const rgba = await grab(times[i]); if ((await ask('frame', { rgba, w: cv.width, h: cv.height }, [rgba])).read) read++;
     }
-    const r = await ask('result', { title: $('title').value, tempo: Math.min(400, Math.max(20, +$('tempo').value || 120)), beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
+    say('Reading section names and tempo…'); const texts = await words();
+    const r = await ask('result', { texts, title: $('title').value, tempo: Math.min(400, Math.max(20, +$('tempo').value || 120)), beatsPerBar: Math.min(16, Math.max(1, Math.round(+$('beats').value) || 4)) });
     if (!r.tex) return say('The strings were found, but no notes with stems. Tabs that show only numbers aren’t supported yet.');
     show(r);
   } catch (e) { say('Something went wrong: ' + e.message); }
   finally { tube?.ask({ done: true }).catch(() => {}); $('go').disabled = false; $('stop').hidden = $('bar').hidden = true; }
 };
+// Words over the staff (section names, tempo) are read by Tesseract, also on this computer.
+let ocr;
+async function words() {
+  const list = await ask('words'), out = []; if (!list.length) return out;
+  try {
+    const at = f => new URL('vendor/tesseract/' + f, location).href;
+    ocr ??= await Tesseract.createWorker('eng', 1, { workerPath: at('worker.min.js'), corePath: at('tesseract-core-simd-lstm.wasm.js'), langPath: at('').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none' });
+    await ocr.setParameters({ tessedit_pageseg_mode: '7' });
+    for (const t of list.slice(0, 200)) {
+      const a = document.createElement('canvas'), k = 4, b = document.createElement('canvas'), d = new ImageData(t.w, t.h); a.width = t.w; a.height = t.h;
+      t.px.forEach((v, i) => { d.data.set([v, v, v, 255], i * 4); }); a.getContext('2d').putImageData(d, 0, 0);
+      b.width = t.w * k + 40; b.height = t.h * k + 40; const x = b.getContext('2d'); x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, b.width, b.height); x.imageSmoothingQuality = 'high'; x.drawImage(a, 20, 20, t.w * k, t.h * k);
+      const { data } = await ocr.recognize(b); if (window.logText) console.error('text', data.confidence, data.text.trim()); out.push(data.confidence > 55 ? data.text.trim() : '');
+    }
+  } catch (e) { console.error('Reading text failed', e); }
+  return out;
+}
 function show(r) {
   const set = new alphaTab.Settings(), imp = new alphaTab.importer.AlphaTexImporter(); imp.initFromString(r.tex, set); score = imp.readScore();
   $('sheet').hidden = false; canSave(true);
