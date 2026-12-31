@@ -18,6 +18,8 @@
 - Known gap: stem and beam positions are fixed distances under string 6, fitted to one video's style. Shorter stems aren't found.
 - 6 or 8 (also 16 or 18): the network confuses them in small pictures, so sixOrEight() measures whether the left side pinches in. Two retrainings did worse; don't retry that.
 - rests() uses rests.bin. joins() finds slurs and slide strokes; slurs mean hammer-on or pull-off only in videos that don't write H and P.
+- Pages are joined by matching notes. Repeated licks look alike, so place() is strict and compares pictures of the bar numbers (alike()); only "different" is reliable on blurry video.
+- strokes() finds tremolo marks, paren() finds (7), letterT() finds taps. Whammy amounts have a minus sign and are skipped.
 - Tuplets come only from the brackets under the notes; the number is worked out from the notes inside.
 - Each page is read three times. A bar line or empty stem must show in most reads, because the moving playback line can look like one.
 - assemble.js lines frames up by the notes they share, lets frames vote on each number, and writes alphaTex. alphaTab turns that into .gp.

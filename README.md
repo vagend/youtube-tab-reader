@@ -8,7 +8,8 @@ Reads the guitar tab shown in a video and saves it as a Guitar Pro (.gp) file. I
 - Fret numbers, chords and muted notes (X), six strings
 - Note lengths from stems, beams, flags and dots, plus triplets and other tuplets
 - Bends (with releases and pre-bends), slides (between notes, into and out of a note), hammer-ons and pull-offs
-- Rests, palm muting and vibrato
+- Rests, palm muting, vibrato, two-hand tapping (T) and tremolo picking
+- Held notes, such as a (7) after a 7, and ghost notes
 - Chord names and other words, and "tune down" a half or whole step
 - Section names and tempo changes written over the tab
 - Bar lines and time signatures, including changes from bar to bar
