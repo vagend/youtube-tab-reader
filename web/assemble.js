@@ -3,7 +3,7 @@ const same = (a, b) => a.length === b.length && a.every((n, i) => n.string === b
 const NEAR = 5, most = a => a.map((v, i) => [a.filter(q => q === v).length, -i, v]).sort((p, q) => q[0] - p[0] || q[1] - p[1])[0][2];
 
 export class Assembler {
-  constructor() { this.beats = []; this.bars = []; this.tuplets = []; this.words = []; this.at = 0; this.end = 0; this.jumps = 0; this.reads = 0; }
+  constructor() { this.beats = []; this.bars = []; this.tuplets = []; this.words = []; this.at = 0; this.end = 0; this.jumps = 0; this.reads = 0; this.looks = []; }
   // shift: where this frame's left edge sits on the long tab
   place(r, w) {
     if (!this.beats.length) return 0;
@@ -32,8 +32,7 @@ export class Assembler {
       m.seen.push(b.notes); (m.links ??= []).push(b.link || ''); if (mid > m.mid) Object.assign(m, { mid, beams: b.beams, joined: b.joined, whole: b.whole, dot: b.dot, long: b.long });
     }
     for (const q of r.bars) { if (q < 5 || q > w - 5) continue; const o = this.bars.find(a => Math.abs(a.x - q - k) <= 12); if (!o) this.bars.push({ x: q + k, hits: 1, at: this.reads }); else if (o.at !== this.reads) { o.hits++; o.at = this.reads; } }
-    // how often each thing could have been seen; what shows up only now and then is not part of the tab
-    for (const a of [...this.beats, ...this.bars]) if (a.x - k > edge + 6 && a.x - k < w - edge - 6) a.chances = (a.chances || 0) + 1;
+    this.looks.push([k + edge + 6, k + w - edge - 6]);
     for (const [l, q] of r.tuplets) if (l > 6 && q < w - 6 && !this.tuplets.some(t => Math.abs(t[0] - l - k) < 12)) this.tuplets.push([l + k, q + k]);
     for (const t of r.words) if (t.x > 4 && t.x + t.w < w - 4 && !this.words.some(o => Math.abs(o.x - t.x - k) < 24 && Math.abs(o.y - t.y) < 8)) this.words.push({ ...t, x: t.x + k });
     this.beats.sort((a, b) => a.x - b.x); this.bars.sort((a, b) => a.x - b.x);
@@ -50,7 +49,8 @@ export class Assembler {
   }
   // Bars of {beats, length in quarter notes, words}; full: bar line on both sides.
   result() {
-    const real = (n, a, need = 2) => n * need > (a.chances || 0), cuts = [-Infinity, ...this.bars.filter(a => real(a.hits, a)).map(a => a.x), Infinity], out = [], all = this.beats.filter(b => real(b.seen.length, b, b.seen.some(n => n.length) ? 3 : 2)).map(b => ({ x: b.x, notes: this.vote(b), dur: b.whole ? 1 : b.beams ? 4 << b.beams : b.long ? 4 : 2, dot: b.dot, link: most(b.links) }));
+    // what shows up in only a few of the looks at its spot is not part of the tab (the playback line, mostly)
+    const real = (n, a, need = 2) => n * need > this.looks.filter(([l, r]) => a.x > l && a.x < r).length, cuts = [-Infinity, ...this.bars.filter(a => real(a.hits, a)).map(a => a.x), Infinity], out = [], all = this.beats.filter(b => real(b.seen.length, b, b.seen.some(n => n.length) ? 3 : 2)).map(b => ({ x: b.x, notes: this.vote(b), dur: b.whole ? 1 : b.beams ? 4 << b.beams : b.long ? 4 : 2, dot: b.dot, link: most(b.links) }));
     // the notes inside a bracket say what kind of tuplet it is: count them in units of the shortest
     for (const [l, r] of this.tuplets) {
       const g = all.filter(b => b.x > l - 8 && b.x < r + 8), top = Math.max(...g.map(b => b.dur)), n = Math.round(g.reduce((a, b) => a + top / b.dur * (b.dot ? 1.5 : 1), 0));

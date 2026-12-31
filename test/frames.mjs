@@ -9,6 +9,6 @@ for (const f of files) {
   if (!geo || Math.min(...[0, 1, 2, 3, 4, 5].map(i => Math.max(...[-1, 0, 1].map(d => p[Math.round(geo.y0 + i * geo.gap) + d])))) < geo.score * .35) { console.log(f, 'no tab'); continue; }
   A.add(R.readTab(g, w, h, geo, nr, mr), w);
 }
-if (process.env.BARS) console.log('bars', A.bars.map(b => `${Math.round(b.x)}:${b.hits}/${b.chances}`).join(' '), '\nwords', A.words.map(t => `${Math.round(t.x)},${Math.round(t.y)},${t.w}`).join(' '));
+if (process.env.BARS) console.log('bars', A.bars.map(b => `${Math.round(b.x)}:${b.hits}`).join(' '), '\nwords', A.words.map(t => `${Math.round(t.x)},${Math.round(t.y)},${t.w}`).join(' '));
 console.log('words', A.words.length, 'jumps', A.jumps); const r = finish(A, {}); if (process.argv[3]) fs.writeFileSync(process.argv[3], r.tex);
 console.log(r.tex.split('\n').slice(4).map((l, i) => `${i + 1} [${r.bars[i]?.length.toFixed(2)}] ${l}`).join('\n'));

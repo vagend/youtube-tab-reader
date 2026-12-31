@@ -8,18 +8,26 @@ const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willRead
 // Times look like YouTube's: 1:23 or 1:02:03
 const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, z = n => String(n).padStart(2, '0'); return (h ? h + ':' + z(m) : m) + ':' + z(t % 60); };
 const seconds = s => { s = s.trim(); if (!/^\d+(:[0-5]?\d){0,2}(\.\d+)?$/.test(s)) return NaN; return s.split(':').reduce((a, b) => a * 60 + +b, 0); };
-const canSave = on => { $('save').disabled = $('pdf').disabled = !on; $('where').textContent = on ? 'The Guitar Pro file goes to your Downloads folder. For the PDF, choose “Save as PDF” in the print window and pick a folder.' : 'These turn on when the tab has been read. The Guitar Pro file goes to your Downloads folder.'; };
+const canSave = on => { $('exists').hidden = true; $('save').disabled = $('pdf').disabled = !on; $('where').textContent = on ? 'The Guitar Pro file goes to your Downloads folder. For the PDF, choose “Save as PDF” in the print window and pick a folder.' : 'These turn on when the tab has been read. The Guitar Pro file goes to your Downloads folder.'; };
 for (const k of ['from', 'to']) $(k + 'Now').onclick = async () => { try { $(k).value = clock(tube ? (await tube.ask({ info: true })).now : v.currentTime); } catch (e) { say(e.message); } };
 let url, video, tube; // tube: the YouTube page this panel sits on, when run as an extension
 
-$('file').onchange = async () => {
-  const f = $('file').files[0]; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); video = !f.type.startsWith('image/');
+$('file').onchange = () => { load($('file').files[0]); $('file').value = ''; };   // cleared, so the same file can be chosen again
+// a file can be dropped anywhere on the page
+const dragging = e => !tube && [...e.dataTransfer.types].includes('Files');
+addEventListener('dragover', e => { if (dragging(e)) { e.preventDefault(); $('pick').classList.add('over'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('pick').classList.remove('over'); });
+addEventListener('drop', e => { if (dragging(e)) { e.preventDefault(); $('pick').classList.remove('over'); load(e.dataTransfer.files[0]); } });
+async function load(f) {
+  if (!f) return; if ($('go').disabled) return say('Still reading. Click Stop here first to open another file.');
+  if (f.type && !/^(video|image)\//.test(f.type)) return say(`“${f.name}” isn’t a video or a picture.`);
+  $('pickText').textContent = f.name; $('pick').classList.add('small'); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); video = !f.type.startsWith('image/');
   $('opts').hidden = true; canSave(false); $('sheet').hidden = true; $('check').textContent = ''; v.hidden = !video; pic.hidden = video; $('title').value = f.name.replace(/\.[^.]+$/, ''); say('');
   const el = video ? v : pic; el.src = url;
   try { await new Promise((a, b) => { el[video ? 'onloadeddata' : 'onload'] = a; el.onerror = b; }); }
   catch { return say('This browser can’t open that file. An MP4 (H.264) video usually works.'); }
   $('from').value = '0:00'; $('to').value = video ? clock(v.duration) : '0:00'; for (const k of ['from', 'to']) $(k).parentElement.hidden = !video; $('opts').hidden = $('done').hidden = false;
-};
+}
 async function grab(t) {
   if (tube) { const f = await tube.ask({ at: t }); cv.width = f.w; cv.height = f.h; return f.rgba; }
   const el = video ? v : pic;
@@ -88,10 +96,35 @@ $('pdf').onclick = async () => {
   } catch (e) { say('Could not make the PDF: ' + (e.message || e)); }
   finally { document.title = 'YouTube Tab Reader'; $('pdf').disabled = false; }
 };
-$('save').onclick = () => {
-  const b = new alphaTab.exporter.Gp7Exporter().export(score, new alphaTab.Settings()), a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([b], { type: 'application/octet-stream' })); a.download = ($('title').value.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'tab') + '.gp'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
+$('save').onclick = async () => {
+  const b = new alphaTab.exporter.Gp7Exporter().export(score, new alphaTab.Settings());
+  gp = new Blob([b], { type: 'application/octet-stream' }); const name = clean($('title').value) || 'tab';
+  say(''); if (chrome_ && await onDisk(name)) return askName(name);
+  await store(name, 'prompt');
 };
+
+// A .gp with this name already saved: overwrite it, or pick another name. Chrome only tells us about files it downloaded
+// itself; for any other file 'prompt' makes it show its own save window. Opened as a plain page, the browser picks a free name.
+const chrome_ = window.chrome?.downloads, clean = t => t.replace(/[\\/:*?"<>|~\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, ''); let gp;
+async function onDisk(name) {
+  const q = { filenameRegex: '[\\\\/]' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.gp$', state: 'complete' };
+  await chrome_.search(q); await new Promise(r => setTimeout(r, 300));     // the first search makes Chrome check whether the files are still there
+  return (await chrome_.search(q)).some(d => d.exists);
+}
+async function askName(name) {
+  let n = 2; const base = name.replace(/ \(\d+\)$/, ''); while (await onDisk(`${base} (${n})`)) n++;
+  $('existsMsg').textContent = `“${name}.gp” is already in your Downloads folder.`; $('exists').dataset.name = name; $('newName').value = `${base} (${n})`; $('exists').hidden = false; $('newName').focus(); $('newName').select();
+}
+async function store(name, clash) {
+  const url = URL.createObjectURL(gp); setTimeout(() => URL.revokeObjectURL(url), 6e4); $('exists').hidden = true;
+  if (!chrome_) { const a = document.createElement('a'); a.href = url; a.download = name + '.gp'; a.click(); return; }
+  try { await chrome_.download({ url, filename: name + '.gp', conflictAction: clash }); say(`Saved “${name}.gp”.`); }
+  catch (e) { say(/cancel/i.test(e.message) ? 'Not saved.' : 'Could not save the file: ' + e.message); }
+}
+$('overwrite').onclick = () => store($('exists').dataset.name, 'overwrite');
+$('rename').onclick = async () => { const n = clean($('newName').value); if (!n) return $('newName').focus(); if (await onDisk(n)) return askName(n); await store(n, 'prompt'); };
+$('newName').onkeydown = e => { if (e.key === 'Enter') $('rename').click(); };
+$('cancelSave').onclick = () => { $('exists').hidden = true; };
 
 // As an extension this page is a panel on youtube.com; youtube.js hands it the video's frames.
 if (new URLSearchParams(location.search).has('panel')) {

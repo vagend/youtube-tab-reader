@@ -27,4 +27,7 @@
 - node test/page.cjs VIDEO OUT.gp SHOT.png: run the real page
 - node test/extension.cjs VIDEO OUT.gp SHOT.png: run the extension on a stand-in youtube.com page
 - node test/frames.mjs FOLDER: read a folder of frames without a browser
+- node test/save.cjs VIDEO: save, overwrite and rename with real files
+- node test/switch.cjs VIDEO: the on/off switch in the toolbar menu
+- node test/file.cjs VIDEO OUT.gp SHOT.png: a downloaded video, from the toolbar menu to a saved .gp
 - node test/dump.mjs FILE.gp: print a .gp as text

@@ -241,15 +241,20 @@ export function readTab(g, w, h, { y0, gap }, nr, mr) {
       m.from = p;
       const right = [[1, 0], [1, 1], [0, 1], [1, 2], [2, 0], [2, 1], [1, -1], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [8, 0]];
       let q = null; for (let y = tip.y - 3; y < tip.y + 7 && !q; y++) for (let x = tip.x + 6; x < tip.x + 10 && !q; x++) if (dark(x, y)) q = { x, y };
-      const y3 = q?.y; for (n = 0; q && n < 400; n++) { const r = step(q, right); if (!r) break; q = r; if (q.y - y3 > G * .8) { m.release = true; break; } }
+      const y3 = q?.y; for (n = 0; q && n < 400; n++) { const r = step(q, q.y - y3 > 5 ? [[1, 0], [1, 1], [0, 1], [1, 2], [0, 2], [2, 1], [2, 0]] : right); if (!r) break; q = r;   // once it turns down, no long hops: another arrow may be close by
+        if (q.y - y3 > G * .6) m.release = true; }
+      m.low = q?.y;
       m.end = q?.x;
     }
     for (const m of amounts) if (m.from) {
       let note = null, close = 27;                                                  // the note the arrow comes nearest to
       for (const b of beats) if (Math.abs(b.x - m.x) < 8 * G) for (const n of b.notes) { const y = TOP + (n.string - 1) * G; for (const q of m.path.slice(-Math.ceil(m.path.length * .4))) { const d = Math.hypot(q.x - b.x, q.y - y); if (d < close) { close = d; note = n; note.at = b.x; } } }
       if (!note) continue;
-      const to = land.find(l => m.end && l.x > m.x && l.x < m.end + 14);
-      note.bend = { up: m.n, pre: Math.abs(note.at - m.tip.x) <= 6, back: to ? to.n : m.release ? 0 : null };
+      let to = land.find(l => m.end && l.x > m.x && l.x < m.end + 14);
+      if (to && to.n >= m.n) {                                                      // no release goes up: this amount belongs to the next note's own arrow
+        const t = beats.find(b => Math.abs(b.x - to.x) <= 8)?.notes[0]; if (t && !t.bend) t.bend = { up: to.n, pre: true, back: null }; to = null;
+      }
+      note.bend = { up: m.n, pre: Math.abs(note.at - m.tip.x) <= 6, back: to ? to.n : !m.release ? null : TOP + (note.string - 1) * G - m.low > 1.2 * G && m.low < TOP - 1.2 * G ? Math.floor(m.n / 2) : 0 };
     }
     return words;
   }

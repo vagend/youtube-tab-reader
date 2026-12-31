@@ -12,10 +12,15 @@ video,#pic{max-width:100%;max-height:300px;display:block}[hidden]{display:none!i
 progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-top:16px;min-height:40px}
 .panel{padding:16px}.panel h1{font-size:18px;margin:0 80px 8px 0}.panel .intro,.panel #pick{display:none}#paper{position:absolute;left:-9999px;top:0;width:720px;background:#fff;color:#000}
 @media print{body{padding:0;margin:0;max-width:none;background:#fff}body>*{display:none!important}body>#paper{display:block!important;position:static;margin:0 auto}
-#paper .at-surface{height:auto!important}#paper .at-surface>div{position:static!important;break-inside:avoid}@page{margin:12mm}}</style>
+#paper .at-surface{height:auto!important}#paper .at-surface>div{position:static!important;break-inside:avoid}@page{margin:12mm}}#exists{border:1px solid #d97706;border-radius:8px;padding:4px 12px 12px;margin:10px 0}
+#exists .row{align-items:flex-end}
+#pick{position:relative;border:2px dashed var(--line);border-radius:12px;padding:40px 16px;text-align:center;font-size:16px;cursor:pointer;margin:16px 0;gap:2px}#pick strong{font-size:18px;overflow-wrap:anywhere}
+#pick:hover,#pick:focus-within,#pick.over{border-color:var(--accent);background:#2563eb14}#pick.small{padding:10px 16px}#pick.small strong{font-size:16px}#pick.small .note{display:none}
+#file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+</style>
 <h1>YouTube Tab Reader</h1>
 <p class="intro">Reads the guitar tab shown in a video and saves it for Guitar Pro. Everything happens on your computer.</p>
-<label id="pick">Video file (or a screenshot)<input type="file" id="file" accept="video/*,image/*"></label>
+<label id="pick"><strong id="pickText">Drop a downloaded video here</strong><span>or <u>choose a file</u></span><span class="note">1080p MP4 works best. A screenshot works too.</span><input type="file" id="file" accept="video/*,image/*,.mkv,.mov"></label>
 <div id="opts" hidden>
 <div class="row"><label class="clip" for="from">Start (minutes:seconds)<span><input id="from" class="time" inputmode="numeric" placeholder="0:00" value="0:00"> <button id="fromNow" type="button">Now</button></span></label>
 <label class="clip" for="to">End (minutes:seconds)<span><input id="to" class="time" inputmode="numeric" placeholder="0:00"> <button id="toNow" type="button">Now</button></span></label></div>
@@ -28,6 +33,9 @@ progress{width:100%}#sheet{background:#fff;color:#000;border-radius:6px;margin-t
 <div role="status" id="msg"></div><progress id="bar" max="1" value="0" hidden></progress>
 <section id="done" hidden><h2>Save the tab</h2>
 <div class="row"><button class="main" id="save" disabled>Guitar Pro file (.gp)</button><button id="pdf" disabled>PDF</button></div>
+<div id="exists" role="alert" hidden><p id="existsMsg"></p>
+<div class="row"><button id="overwrite">Overwrite it</button></div>
+<div class="row"><label>New name<input id="newName"></label><button id="rename">Save with new name</button><button id="cancelSave">Cancel</button></div></div>
 <p id="where" class="note"></p></section>
 <div id="check"></div><div id="sheet" hidden></div><div id="paper"></div>
 <script src="vendor/tesseract/tesseract.min.js"></script><script src="vendor/alphatab/alphaTab.min.js"></script><script type="module" src="app.js"></script></html>

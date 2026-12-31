@@ -1,6 +1,6 @@
 // Runs on youtube.com: adds the Read tab button and passes the player's frames to the reader panel.
 (() => {
-  const home = chrome.runtime.getURL('').replace(/\/$/, ''); let panel, button;
+  const home = chrome.runtime.getURL('').replace(/\/$/, ''); let panel, button, enabled = false;
   const el = (tag, css, props = {}) => Object.assign(document.createElement(tag), props, { style: css });
   const player = () => document.querySelector('#movie_player video, video.html5-main-video') || document.querySelector('video');
   const wait = ms => new Promise(r => setTimeout(r, ms)), ad = () => document.querySelector('.html5-video-player.ad-showing');
@@ -40,10 +40,11 @@
   }
   function shut() { panel?.remove(); panel = null; }
   function place() { // YouTube changes pages without reloading
-    const on = location.pathname === '/watch' && player();
+    const on = enabled && location.pathname === '/watch' && player();
     if (on && !button) document.body.append(button = el('button', 'position:fixed;right:20px;bottom:20px;z-index:9998;font:600 14px sans-serif;padding:10px 16px;border:0;border-radius:20px;background:#2563eb;color:#fff;cursor:pointer', { id: 'tab-reader-button', textContent: 'Read tab', onclick: open }));
     if (!on && button) { button.remove(); button = null; shut(); }
   }
-  chrome.runtime.onMessage.addListener(m => { if (m === 'open' && button) open(); });
-  setInterval(place, 1000); place();
+  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m !== 'open') return; reply(!!button); if (button && !panel) open(); });
+  chrome.storage.onChanged.addListener(c => { if (c.on) { enabled = c.on.newValue; place(); } });     // the switch in the toolbar menu
+  chrome.storage.local.get({ on: true }).then(s => { enabled = s.on; place(); }); setInterval(place, 1000);
 })();

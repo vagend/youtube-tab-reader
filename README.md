@@ -32,12 +32,14 @@ To update, run `git pull` in the folder (or replace it with a new ZIP), click th
 
 ## Use it
 1. Open a YouTube video, let any ads finish, and set the quality to **1080p**.
-2. Click **Read tab** at the bottom right, or the extension's icon in the toolbar.
+2. Click **Read tab** at the bottom right, or click the extension's toolbar icon, then **Read tab from this video**.
 3. Set Start and End (minutes:seconds) around the part where the tab shows. **Now** fills in the video's current time. Set the tempo, then click **Read the tab**. It skips through the video by itself, and can take a little longer than the video takes to play.
-4. Under **Save the tab**, click **Guitar Pro file (.gp)**, which goes to your Downloads folder, or **PDF**.
+4. Under **Save the tab**, click **Guitar Pro file (.gp)**, which goes to your Downloads folder, or **PDF**. If a file with that name is already there, you can overwrite it or type a new name.
 
-## Without the extension
-It can also open a video file or screenshot you already have. In this folder, run `python3 -m http.server -d web 8000`, then open http://localhost:8000.
+**To turn it off,** click the extension's toolbar icon and flip the switch. The Read tab button stays hidden until you turn it back on.
+
+## Use a video you've downloaded
+Click the extension's toolbar icon, then **Open a downloaded video**. Drop the file anywhere on the page, or click to choose it. The rest works the same. A 1080p file is the most dependable source: no ads, no buffering, and the quality can't drop. MP4 usually works; if the browser can't play a file, it can't be read.
 
 ## Credits
 [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0) draws the tab and writes the .gp file.
